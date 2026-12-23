@@ -1,4 +1,5 @@
 #include "nimbo/networking/DestructionReplication.h"
+#include "nimbo/networking/LobbyProtocol.h"
 #include "nimbo/networking/LoopbackNetworkSession.h"
 #include "nimbo/networking/Protocol.h"
 
@@ -85,12 +86,63 @@ void testarLoopback() {
               "Cliente deve ser desconectado ao encerrar o host");
 }
 
+void testarLobbyProtocol() {
+    using namespace nimbo::networking;
+
+    const auto codeA = generateSessionCode(1);
+    const auto codeB = generateSessionCode(2);
+    verificar(codeA.size() == 7 && codeA[3] == '-' && codeA != codeB,
+              "Códigos de sessão devem ter formato XXX-XXX e variar com a semente");
+
+    CreateSessionRequest createReq{"Santuario LAN", "folklore", "0.3.0", "folklore_sanctuary.map", 0x1234ABCDU, 8, true};
+    CreateSessionRequest createOut{};
+    verificar(decodeCreateSession(encodeCreateSession(createReq, 1), createOut) &&
+                  createOut.mapId == "folklore_sanctuary.map" &&
+                  createOut.mapHash == 0x1234ABCDU &&
+                  createOut.maxPlayers == 8 && createOut.isPublic,
+              "CreateSession deve preservar metadados do mapa");
+
+    SessionMetadata meta{"K7M-4P2", "Santuario LAN", "folklore", "0.3.0", "folklore_sanctuary.map", 0x1234ABCDU, 2, 1, 8, true};
+    SessionMetadata metaOut{};
+    verificar(decodeSessionCreated(encodeSessionCreated(meta, 2), metaOut) &&
+                  metaOut.sessionId == "K7M-4P2" && metaOut.hostPeerId == 2,
+              "SessionCreated deve preservar código e host");
+
+    std::vector<SessionMetadata> listaOut;
+    verificar(decodeSessionList(encodeSessionList({meta}, 3), listaOut) &&
+                  listaOut.size() == 1 && listaOut[0].sessionId == "K7M-4P2",
+              "SessionList deve preservar as sessões");
+
+    JoinSessionRequest joinReq{"K7M-4P2", "folklore", "0.3.0", 0x1234ABCDU};
+    JoinSessionRequest joinOut{};
+    verificar(decodeJoinSession(encodeJoinSession(joinReq, 4), joinOut) &&
+                  joinOut.sessionId == "K7M-4P2" && joinOut.mapHash == 0x1234ABCDU,
+              "JoinSession deve preservar código e hash do mapa");
+
+    std::string motivo;
+    verificar(decodeJoinRejected(encodeJoinRejected("Mapa incompatível.", 5), motivo) &&
+                  motivo == "Mapa incompatível.",
+              "JoinRejected deve preservar o motivo");
+
+    SessionBroadcastAction actionOut{};
+    verificar(decodeSessionBroadcast(encodeSessionBroadcast(SessionBroadcastAction::Created, meta, 6), actionOut, metaOut) &&
+                  actionOut == SessionBroadcastAction::Created && metaOut.sessionId == "K7M-4P2",
+              "SessionBroadcast deve preservar ação e metadados");
+
+    RelayPacket relay{"K7M-4P2", 2, 3, {0xAA, 0xBB, 0xCC}};
+    RelayPacket relayOut{};
+    verificar(decodeRelayPacket(encodeRelayPacket(relay, 7), relayOut) &&
+                  relayOut.senderPeerId == 2 && relayOut.targetPeerId == 3 && relayOut.data.size() == 3,
+              "RelayPacket deve preservar remetente, destino e payload");
+}
+
 } // namespace
 
 int main() {
     try {
         testarProtocoloBinario();
         testarLoopback();
+        testarLobbyProtocol();
         std::cout << "NimboNetworkingTests: OK\n";
         return 0;
     } catch (const std::exception& erro) {
