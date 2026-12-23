@@ -10,9 +10,11 @@
 #include "nimbo/gameplay/fps/FpsAppTypes.h"
 #include "nimbo/gameplay/fps/FpsAvatarPresenter.h"
 #include "nimbo/gameplay/fps/FpsCameraController.h"
+#include "nimbo/gameplay/fps/FpsCelestialPresenter.h"
 #include "nimbo/gameplay/fps/FpsGame.h"
 #include "nimbo/gameplay/fps/FpsHudPresenter.h"
 #include "nimbo/gameplay/fps/FpsInputBridge.h"
+#include "nimbo/gameplay/fps/FpsPlayerOverlayPresenter.h"
 #include "nimbo/gameplay/fps/MapTriggers.h"
 #include "nimbo/gameplay/fps/FpsProjectileController.h"
 #include "nimbo/gameplay/fps/FpsProjectilePresenter.h"
@@ -307,8 +309,7 @@ public:
         if (!config_.musicAssetPath.empty()) audio_.playMusic(config_.musicAssetPath, true);
 
         // Inicializa o sistema visual de bordas de flash de dano e barra 3D de estamina no HUD
-        initDamageBorders(scene);
-        initStaminaBar(scene);
+        overlayPresenter_.initialize(scene, cameraNode_);
 
         // Garante armas invisíveis no menu inicial
         weaponPresenter_.setVisible(false);
@@ -420,11 +421,7 @@ public:
         lastDamageSource_.clear();
         lastDamageTimer_ = 0.0F;
         damageFlashTimer_ = 0.0F;
-        damageBordersActive_ = false;
-        if (damageBorderTopNode_) damageBorderTopNode_->setVisible(false);
-        if (damageBorderBottomNode_) damageBorderBottomNode_->setVisible(false);
-        if (damageBorderLeftNode_) damageBorderLeftNode_->setVisible(false);
-        if (damageBorderRightNode_) damageBorderRightNode_->setVisible(false);
+        overlayPresenter_.hideDamageBorders();
 
         playerDeathTimer_ = 0.0F;
         avatarPresenter_.resetLocalOrientation(game_.player().yaw);
@@ -468,71 +465,7 @@ public:
         core::logInfo("Encerrando aplicativo a pedido do usuario.");
     }
 
-    /// Inicializa os nós geométricos acoplados à câmera para projeção de flash vermelho nas bordas da tela.
-    /// Cria a borda visual que sinaliza dano recente recebido.
-    void initDamageBorders(renderer::IScene& scene) {
-        if (!cameraNode_) return;
-        damageBorderTopNode_ = cameraNode_->createChildNode("DamageBorderTopNode");
-        damageBorderTopMesh_ = scene.createCubeMesh("DamageBorderTopMesh", "NimboDamageBorderMaterial", {1.0F, 0.08F, 0.08F, 1.0F});
-        if (damageBorderTopNode_ && damageBorderTopMesh_) {
-            damageBorderTopNode_->attachObject(damageBorderTopMesh_);
-            damageBorderTopNode_->setPosition(0.0F, 0.22F, -0.32F);
-            damageBorderTopNode_->setScale(0.72F, 0.035F, 0.01F);
-            damageBorderTopNode_->setVisible(false);
-        }
 
-        damageBorderBottomNode_ = cameraNode_->createChildNode("DamageBorderBottomNode");
-        damageBorderBottomMesh_ = scene.createCubeMesh("DamageBorderBottomMesh", "NimboDamageBorderMaterial", {1.0F, 0.08F, 0.08F, 1.0F});
-        if (damageBorderBottomNode_ && damageBorderBottomMesh_) {
-            damageBorderBottomNode_->attachObject(damageBorderBottomMesh_);
-            damageBorderBottomNode_->setPosition(0.0F, -0.22F, -0.32F);
-            damageBorderBottomNode_->setScale(0.72F, 0.035F, 0.01F);
-            damageBorderBottomNode_->setVisible(false);
-        }
-
-        damageBorderLeftNode_ = cameraNode_->createChildNode("DamageBorderLeftNode");
-        damageBorderLeftMesh_ = scene.createCubeMesh("DamageBorderLeftMesh", "NimboDamageBorderMaterial", {1.0F, 0.08F, 0.08F, 1.0F});
-        if (damageBorderLeftNode_ && damageBorderLeftMesh_) {
-            damageBorderLeftNode_->attachObject(damageBorderLeftMesh_);
-            damageBorderLeftNode_->setPosition(-0.30F, 0.0F, -0.32F);
-            damageBorderLeftNode_->setScale(0.035F, 0.48F, 0.01F);
-            damageBorderLeftNode_->setVisible(false);
-        }
-
-        damageBorderRightNode_ = cameraNode_->createChildNode("DamageBorderRightNode");
-        damageBorderRightMesh_ = scene.createCubeMesh("DamageBorderRightMesh", "NimboDamageBorderMaterial", {1.0F, 0.08F, 0.08F, 1.0F});
-        if (damageBorderRightNode_ && damageBorderRightMesh_) {
-            damageBorderRightNode_->attachObject(damageBorderRightMesh_);
-            damageBorderRightNode_->setPosition(0.30F, 0.0F, -0.32F);
-            damageBorderRightNode_->setScale(0.035F, 0.48F, 0.01F);
-            damageBorderRightNode_->setVisible(false);
-        }
-    }
-
-    /// Inicializa a barra visual de estamina acoplada na parte inferior da câmera (sempre visível em partida).
-    /// Cria os elementos visuais da barra de estamina.
-    void initStaminaBar(renderer::IScene& scene) {
-        if (!cameraNode_) return;
-        staminaBarBgNode_ = cameraNode_->createChildNode("HudStaminaBarBgNode");
-        staminaBarBgMesh_ = scene.createCubeMesh("HudStaminaBarBgMesh", "NimboStaminaBarBgMaterial", {0.10F, 0.12F, 0.16F, 1.0F});
-        if (staminaBarBgNode_ && staminaBarBgMesh_) {
-            staminaBarBgMesh_->setCastShadows(false);
-            staminaBarBgNode_->attachObject(staminaBarBgMesh_);
-            staminaBarBgNode_->setPosition(0.0F, -0.185F, -0.32F);
-            staminaBarBgNode_->setScale(0.24F, 0.009F, 0.002F);
-            staminaBarBgNode_->setVisible(false);
-        }
-
-        staminaBarFillNode_ = cameraNode_->createChildNode("HudStaminaBarFillNode");
-        staminaBarFillMesh_ = scene.createCubeMesh("HudStaminaBarFillMesh", "NimboStaminaBarFillMaterial", {0.12F, 0.92F, 0.38F, 1.0F});
-        if (staminaBarFillNode_ && staminaBarFillMesh_) {
-            staminaBarFillMesh_->setCastShadows(false);
-            staminaBarFillNode_->attachObject(staminaBarFillMesh_);
-            staminaBarFillNode_->setPosition(0.0F, -0.185F, -0.318F);
-            staminaBarFillNode_->setScale(0.236F, 0.0065F, 0.002F);
-            staminaBarFillNode_->setVisible(false);
-        }
-    }
 
     /// Aplica dano ao jogador, acionando som, feedback háptico, telemetria detalhada e flash de bordas.
     /// Aplica dano ao jogador e atualiza telemetria, feedback e efeitos.
@@ -1590,28 +1523,7 @@ public:
                 core::logInfo("Ceu atualizado para a fase " + std::string(gameplay::dayPhaseToString(env.phase)) +
                               ": material '" + currentSkyMaterial_ + "'");
             }
-            if (sunNode_) {
-                if (env.sunVisibility > 0.005F) {
-                    sunNode_->setPosition(env.sunPosition.x, env.sunPosition.y, env.sunPosition.z);
-                    const float sScale = 5.4F * (0.75F + 0.25F * env.sunVisibility);
-                    sunNode_->setScale(sScale, sScale, sScale);
-                    sunNode_->setOrientation(0.18F, dynamicIdleTimer_ * 0.08F, 0.0F);
-                    sunNode_->setVisible(true);
-                } else {
-                    sunNode_->setVisible(false);
-                }
-            }
-            if (moonNode_) {
-                if (env.moonVisibility > 0.005F) {
-                    moonNode_->setPosition(env.moonPosition.x, env.moonPosition.y, env.moonPosition.z);
-                    const float mScale = 4.6F * (0.75F + 0.25F * env.moonVisibility);
-                    moonNode_->setScale(mScale, mScale, mScale);
-                    moonNode_->setOrientation(0.12F, dynamicIdleTimer_ * 0.04F, 0.0F);
-                    moonNode_->setVisible(true);
-                } else {
-                    moonNode_->setVisible(false);
-                }
-            }
+            celestialPresenter_.update(env, dynamicIdleTimer_);
             onDayNightUpdated(env);
         }
 
@@ -2158,63 +2070,14 @@ public:
         }
 
         // Atualiza animação de flash de dano nas 4 bordas da tela
-        if (damageFlashTimer_ > 0.0F) {
-            damageFlashTimer_ = std::max(0.0F, damageFlashTimer_ - dt);
-            const float alpha = damageFlashTimer_ / 0.55F;
-            const float thickness = 0.035F * alpha * damageFlashIntensity_;
-            if (damageBorderTopNode_) {
-                damageBorderTopNode_->setScale(0.72F, thickness, 0.01F);
-                damageBorderTopNode_->setVisible(true);
-            }
-            if (damageBorderBottomNode_) {
-                damageBorderBottomNode_->setScale(0.72F, thickness, 0.01F);
-                damageBorderBottomNode_->setVisible(true);
-            }
-            if (damageBorderLeftNode_) {
-                damageBorderLeftNode_->setScale(thickness, 0.48F, 0.01F);
-                damageBorderLeftNode_->setVisible(true);
-            }
-            if (damageBorderRightNode_) {
-                damageBorderRightNode_->setScale(thickness, 0.48F, 0.01F);
-                damageBorderRightNode_->setVisible(true);
-            }
-            damageBordersActive_ = true;
-        } else if (damageBordersActive_) {
-            damageBordersActive_ = false;
-            if (damageBorderTopNode_) damageBorderTopNode_->setVisible(false);
-            if (damageBorderBottomNode_) damageBorderBottomNode_->setVisible(false);
-            if (damageBorderLeftNode_) damageBorderLeftNode_->setVisible(false);
-            if (damageBorderRightNode_) damageBorderRightNode_->setVisible(false);
-        }
+        overlayPresenter_.updateDamageFlash(damageFlashTimer_, damageFlashIntensity_, dt);
 
         // Atualiza a barra visual 3D de estamina na base da tela durante a partida
-        if (staminaBarBgNode_ && staminaBarFillNode_) {
-            if (flowState_ == GameFlowState::Playing) {
-                const float maxStam = (player.maxStamina > 0.001F) ? player.maxStamina : 100.0F;
-                const float stamRatio = std::clamp(player.stamina / maxStam, 0.0F, 1.0F);
-                constexpr float kMaxBarWidth = 0.236F;
-                const float fillWidth = std::max(0.002F, kMaxBarWidth * stamRatio);
-                const float leftAlignOffset = -0.5F * (kMaxBarWidth - fillWidth);
-
-                staminaBarBgNode_->setVisible(true);
-                staminaBarFillNode_->setPosition(leftAlignOffset, -0.185F, -0.318F);
-                staminaBarFillNode_->setScale(fillWidth, 0.0065F, 0.002F);
-                staminaBarFillNode_->setVisible(stamRatio > 0.005F);
-
-                if (staminaBarFillMesh_) {
-                    if (player.staminaExhausted) {
-                        staminaBarFillMesh_->setMaterialName("NimboStaminaBarExhaustedMaterial");
-                    } else if (stamRatio < 0.35F) {
-                        staminaBarFillMesh_->setMaterialName("NimboStaminaBarWarnMaterial");
-                    } else {
-                        staminaBarFillMesh_->setMaterialName("NimboStaminaBarFillMaterial");
-                    }
-                }
-            } else {
-                staminaBarBgNode_->setVisible(false);
-                staminaBarFillNode_->setVisible(false);
-            }
-        }
+        overlayPresenter_.updateStaminaBar(
+            flowState_ == GameFlowState::Playing,
+            player.stamina,
+            player.maxStamina,
+            player.staminaExhausted);
 
         updateStatus(dt);
     }
@@ -2360,31 +2223,7 @@ protected:
     }
 
     void initCelestialBodies(renderer::IScene& scene) {
-        if (!scene.rootNode()) return;
-        sunNode_ = scene.rootNode()->createChildNode("CelestialSunNode");
-        sunMesh_ = scene.createSphereMesh("CelestialSunMesh", "NimboSunMaterial", renderer::Color{1.0F, 0.96F, 0.85F, 1.0F}, 1.0F, 36, 36);
-        if (sunNode_ && sunMesh_) {
-            sunNode_->attachObject(sunMesh_);
-            sunNode_->setScale(5.4F, 5.4F, 5.4F);
-            sunNode_->setVisible(false);
-        }
-
-        moonNode_ = scene.rootNode()->createChildNode("CelestialMoonNode");
-        moonMesh_ = scene.createSphereMesh("CelestialMoonMesh", "NimboMoonMaterial", renderer::Color{0.95F, 0.97F, 1.0F, 1.0F}, 1.0F, 36, 36);
-        if (moonNode_ && moonMesh_) {
-            moonNode_->attachObject(moonMesh_);
-            moonNode_->setScale(4.6F, 4.6F, 4.6F);
-            moonNode_->setVisible(false);
-        }
-        const auto& estado = dayNightCycle_.currentState();
-        if (sunNode_) {
-            sunNode_->setPosition(estado.sunPosition.x, estado.sunPosition.y, estado.sunPosition.z);
-            sunNode_->setVisible(estado.sunVisibility > 0.005F);
-        }
-        if (moonNode_) {
-            moonNode_->setPosition(estado.moonPosition.x, estado.moonPosition.y, estado.moonPosition.z);
-            moonNode_->setVisible(estado.moonVisibility > 0.005F);
-        }
+        celestialPresenter_.initialize(scene, dayNightCycle_.currentState());
     }
 
     FpsAppEnvironmentConfig config_{};
@@ -2412,10 +2251,7 @@ protected:
     std::vector<world::BuiltTorchInstance> mapTorches_{};
     float torchFlickerTimer_{0.0F};
     std::string currentSkyMaterial_{};
-    renderer::ISceneNode* sunNode_{nullptr};
-    renderer::ISceneObject* sunMesh_{nullptr};
-    renderer::ISceneNode* moonNode_{nullptr};
-    renderer::ISceneObject* moonMesh_{nullptr};
+    FpsCelestialPresenter celestialPresenter_{};
 
     FpsInputBridge inputBridge_{};
     FpsWeaponPresenter weaponPresenter_{};
@@ -2455,23 +2291,12 @@ protected:
     float totalDamageTaken_{0.0F};
     float damageFlashTimer_{0.0F};
     float damageFlashIntensity_{1.0F};
-    bool damageBordersActive_{false};
+    FpsPlayerOverlayPresenter overlayPresenter_{};
     float cameraShakeTimer_{0.0F};
     float cameraShakeIntensity_{0.0F};
     float playerSlowdownTimer_{0.0F};
 
-    renderer::ISceneNode* damageBorderTopNode_{nullptr};
-    renderer::ISceneNode* damageBorderBottomNode_{nullptr};
-    renderer::ISceneNode* damageBorderLeftNode_{nullptr};
-    renderer::ISceneNode* damageBorderRightNode_{nullptr};
-    renderer::ISceneObject* damageBorderTopMesh_{nullptr};
-    renderer::ISceneObject* damageBorderBottomMesh_{nullptr};
-    renderer::ISceneObject* damageBorderLeftMesh_{nullptr};
-    renderer::ISceneObject* damageBorderRightMesh_{nullptr};
-    renderer::ISceneNode* staminaBarBgNode_{nullptr};
-    renderer::ISceneNode* staminaBarFillNode_{nullptr};
-    renderer::ISceneObject* staminaBarBgMesh_{nullptr};
-    renderer::ISceneObject* staminaBarFillMesh_{nullptr};
+
 
     InputSnapshot input_{};
     /// Lista de todas as instâncias dinâmicas de monstros carregadas no mapa.
