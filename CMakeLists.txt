@@ -108,7 +108,11 @@ if(NOT NIMBO_DOCUMENTATION_ONLY)
     add_subdirectory(src)
 
     # Exporta o pacote NimboEngine diretamente da árvore de build para consumo por projetos externos
-    export(TARGETS NimboEngine
+    set(_nimbo_export_targets NimboEngine NimboCoreNet)
+    if(TARGET nimbo_enet)
+        list(APPEND _nimbo_export_targets nimbo_enet)
+    endif()
+    export(TARGETS ${_nimbo_export_targets}
         NAMESPACE Nimbo::
         FILE "${CMAKE_BINARY_DIR}/NimboEngineTargets.cmake")
     configure_file(
@@ -121,7 +125,7 @@ if(NOT NIMBO_DOCUMENTATION_ONLY)
         COPYONLY)
 
     # Suporte a cmake --install para distribuição de SDK (include + lib + bin)
-    install(TARGETS NimboEngine
+    install(TARGETS ${_nimbo_export_targets}
         EXPORT NimboEngineTargets
         RUNTIME DESTINATION bin
         LIBRARY DESTINATION lib

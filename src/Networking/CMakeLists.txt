@@ -23,7 +23,7 @@ if(NIMBO_USE_ENET)
         "${nimbo_enet_SOURCE_DIR}/win32.c")
 
     add_library(nimbo_enet STATIC ${_nimbo_enet_sources})
-    target_include_directories(nimbo_enet PUBLIC "${nimbo_enet_SOURCE_DIR}/include")
+    target_include_directories(nimbo_enet PUBLIC "$<BUILD_INTERFACE:${nimbo_enet_SOURCE_DIR}/include>")
     set_target_properties(nimbo_enet PROPERTIES POSITION_INDEPENDENT_CODE ON)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         set_property(TARGET nimbo_enet PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")

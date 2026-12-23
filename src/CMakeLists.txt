@@ -36,3 +36,34 @@ endif()
 if(NIMBO_USE_OGRE)
     nimbo_stage_engine_runtime(NimboEngine)
 endif()
+
+# Biblioteca estática enxuta (Core + Platform + Networking), sem Ogre/SDL2/Jolt/Audio.
+# Ideal para servidores dedicados headless (ex.: NimboServer) em Windows/Linux/Docker.
+add_library(NimboCoreNet STATIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Logger.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/CrashDiagnostics.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Networking/EnetNetworkSession.cpp")
+add_library(Nimbo::CoreNet ALIAS NimboCoreNet)
+
+set_target_properties(NimboCoreNet PROPERTIES
+    EXPORT_NAME "CoreNet"
+    POSITION_INDEPENDENT_CODE ON
+    OUTPUT_NAME "NimboCoreNet"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+target_include_directories(NimboCoreNet PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Core/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platform/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Networking/include>"
+    "$<INSTALL_INTERFACE:include>")
+
+target_compile_features(NimboCoreNet PUBLIC cxx_std_20)
+
+if(NIMBO_USE_ENET AND TARGET nimbo_enet)
+    target_compile_definitions(NimboCoreNet PRIVATE NIMBO_HAS_ENET)
+    target_link_libraries(NimboCoreNet PRIVATE nimbo_enet)
+endif()
+
+if(WIN32)
+    target_link_libraries(NimboCoreNet PRIVATE dbghelp)
+endif()
