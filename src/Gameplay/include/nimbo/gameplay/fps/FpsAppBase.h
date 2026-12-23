@@ -53,6 +53,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <vector>
 
 namespace nimbo::gameplay::fps {
@@ -205,6 +206,8 @@ struct FpsAppEnvironmentConfig {
     std::function<std::string()> onActiveWeaponName{};
     /// Callback opcional que acrescenta uma linha de status/missão ao HUD.
     std::function<std::string()> onExtraHudStatus{};
+    /// Callback opcional executado a cada frame para polling/broadcast de rede.
+    std::function<void(float, FpsAppBase&)> onNetworkTick{};
     DayNightConfig dayNightConfig{};
     std::string defaultSkyMaterial{};
     bool enableShadows{true};
@@ -961,6 +964,86 @@ public:
         lastCombatHitTimer_ = duration;
     }
 
+    /// Exibe um painel informativo/lobby no HUD (ex.: lista de sessões multiplayer).
+    void showOverlayPanel(std::string_view title, std::string_view body) {
+        if (!hud_) return;
+        hud_->setMenuContent(title, body, false);
+        hud_->setMenuVisible(true);
+        hud_->setMouseCaptured(false);
+        hud_->showCursor();
+    }
+
+    /// Fecha o painel informativo/lobby e devolve o foco ao jogo.
+    void hideOverlayPanel() {
+        if (!hud_) return;
+        hud_->setMenuVisible(false);
+        if (flowState_ == GameFlowState::Playing) {
+            hud_->setMouseCaptured(true);
+            hud_->hideCursor();
+        }
+    }
+
+    /// Indica se a câmera em terceira pessoa está ativa.
+    bool isThirdPerson() const noexcept { return thirdPersonCamera_; }
+
+    /// Cria ou atualiza o avatar visual de um jogador remoto conectado na mesma sessão.
+    void upsertRemotePlayer(std::uint32_t peerId, const physics::Vector3& pos, float yaw) {
+        if (!scene_ || peerId == 0) return;
+        auto it = remoteAvatars_.find(peerId);
+        if (it == remoteAvatars_.end()) {
+            scene_->createMaterial("NimboRemoteAvatarBody", {0.18F, 0.62F, 0.95F, 1.0F});
+            scene_->createMaterial("NimboRemoteAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F});
+            const std::string prefix = "RemotePlayer_" + std::to_string(peerId);
+            AvatarVisual visual;
+            auto* rootParent = scene_->rootNode();
+            if (!rootParent) return;
+            visual.root = rootParent->createChildNode(prefix + "_Root");
+            if (visual.root) {
+                visual.bodyNode = visual.root->createChildNode(prefix + "_BodyNode");
+                visual.headNode = visual.root->createChildNode(prefix + "_HeadNode");
+                if (visual.bodyNode) {
+                    if (auto* bodyObj = scene_->createCubeMesh(prefix + "_Body", "NimboRemoteAvatarBody", {0.18F, 0.62F, 0.95F, 1.0F})) {
+                        visual.bodyNode->attachObject(bodyObj);
+                    }
+                    visual.bodyNode->setScale(0.58F, 1.15F, 0.36F);
+                    visual.bodyNode->setPosition(0.0F, 0.72F, 0.0F);
+                }
+                if (visual.headNode) {
+                    if (auto* headObj = scene_->createCubeMesh(prefix + "_Head", "NimboRemoteAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F})) {
+                        visual.headNode->attachObject(headObj);
+                    }
+                    visual.headNode->setScale(0.42F, 0.42F, 0.42F);
+                    visual.headNode->setPosition(0.0F, 1.52F, 0.0F);
+                }
+            }
+            it = remoteAvatars_.emplace(peerId, visual).first;
+            core::logInfo("Avatar remoto criado para PeerId=" + std::to_string(peerId));
+        }
+        if (it->second.root) {
+            it->second.root->setPosition(pos.x, pos.y, pos.z);
+            it->second.root->setOrientation(0.0F, yaw, 0.0F);
+            it->second.root->setVisible(true);
+        }
+    }
+
+    /// Remove ou oculta o avatar de um jogador remoto que saiu da sessão.
+    void removeRemotePlayer(std::uint32_t peerId) {
+        auto it = remoteAvatars_.find(peerId);
+        if (it == remoteAvatars_.end()) return;
+        if (it->second.root) {
+            it->second.root->setVisible(false);
+        }
+        remoteAvatars_.erase(it);
+    }
+
+    /// Oculta e limpa todos os avatares de jogadores remotos.
+    void clearRemotePlayers() {
+        for (auto& [_, visual] : remoteAvatars_) {
+            if (visual.root) visual.root->setVisible(false);
+        }
+        remoteAvatars_.clear();
+    }
+
     /// Reproduz um asset de áudio pela URI da aplicação.
     /// Reproduz efeito sonoro usando a URI de um asset.
     void playSound(std::string_view assetPath) {
@@ -1383,6 +1466,12 @@ public:
     }
 
     bool onKeyPressed(const renderer::KeyEvent& event) override {
+        // Permite acionar atalhos de rede (F2/F3/F4) também a partir dos menus.
+        if ((event.key == renderer::Key::F2 || event.key == renderer::Key::F3 || event.key == renderer::Key::F4) &&
+            config_.onExtraKeyPressed && config_.onExtraKeyPressed(event.key, *this)) {
+            return true;
+        }
+
         // Se estiver em Menu de Pausa:
         if (flowState_ == GameFlowState::PausedMenu) {
             // Teclar ESC ou 1 despausa e volta pro jogo
@@ -1422,6 +1511,15 @@ public:
         // Se estiver jogando, a tecla ESC pausa o jogo e abre o menu
         if (event.key == 27 || event.key == renderer::Key::Escape) {
             openPauseMenu();
+            return true;
+        }
+
+        if (event.key == 'v' || event.key == 'V') {
+            thirdPersonCamera_ = !thirdPersonCamera_;
+            if (localAvatar_.root) localAvatar_.root->setVisible(thirdPersonCamera_);
+            lastCombatHitText_ = thirdPersonCamera_ ? "CAMERA: 3a PESSOA [V]" : "CAMERA: 1a PESSOA [V]";
+            lastCombatHitTimer_ = 2.5F;
+            core::logInfo(thirdPersonCamera_ ? "Câmera alternada para 3ª pessoa." : "Câmera alternada para 1ª pessoa.");
             return true;
         }
 
@@ -1703,7 +1801,29 @@ public:
                 shakeX = std::sin(dynamicIdleTimer_ * 35.0F) * 0.05F * shakeFactor;
                 shakeY = std::cos(dynamicIdleTimer_ * 42.0F) * 0.05F * shakeFactor;
             }
-            FpsCameraController::update(*camera_, {player.position.x + shakeX, player.position.y, player.position.z}, eyeHeight + shakeY, player.pitch, player.yaw);
+            ensureLocalAvatar();
+            if (localAvatar_.root) {
+                localAvatar_.root->setPosition(player.position.x, player.position.y, player.position.z);
+                localAvatar_.root->setOrientation(0.0F, player.yaw, 0.0F);
+                localAvatar_.root->setVisible(thirdPersonCamera_);
+            }
+            if (thirdPersonCamera_) {
+                FpsCameraController::updateThirdPerson(
+                    *camera_,
+                    {player.position.x + shakeX, player.position.y, player.position.z},
+                    eyeHeight + shakeY,
+                    player.pitch,
+                    player.yaw,
+                    4.2F,
+                    1.0F,
+                    &map_.bounds.minimum,
+                    &map_.bounds.maximum);
+            } else {
+                FpsCameraController::update(*camera_, {player.position.x + shakeX, player.position.y, player.position.z}, eyeHeight + shakeY, player.pitch, player.yaw);
+            }
+        }
+        if (config_.onNetworkTick) {
+            config_.onNetworkTick(dt, *this);
         }
 
         const auto& npcs = game_.npcs();
@@ -2388,6 +2508,43 @@ protected:
     DayNightCycle dayNightCycle_{};
 
     GameFlowState flowState_{GameFlowState::MainMenu};
+    struct AvatarVisual {
+        renderer::ISceneNode* root{nullptr};
+        renderer::ISceneNode* bodyNode{nullptr};
+        renderer::ISceneNode* headNode{nullptr};
+    };
+
+    void ensureLocalAvatar() {
+        if (localAvatar_.root || !scene_) return;
+        scene_->createMaterial("NimboPlayerAvatarBody", {0.22F, 0.72F, 0.34F, 1.0F});
+        scene_->createMaterial("NimboPlayerAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F});
+        auto* rootParent = scene_->rootNode();
+        if (!rootParent) return;
+        localAvatar_.root = rootParent->createChildNode("LocalPlayer_Root");
+        if (!localAvatar_.root) return;
+        localAvatar_.bodyNode = localAvatar_.root->createChildNode("LocalPlayer_BodyNode");
+        localAvatar_.headNode = localAvatar_.root->createChildNode("LocalPlayer_HeadNode");
+        if (localAvatar_.bodyNode) {
+            if (auto* bodyObj = scene_->createCubeMesh("LocalPlayer_Body", "NimboPlayerAvatarBody", {0.22F, 0.72F, 0.34F, 1.0F})) {
+                localAvatar_.bodyNode->attachObject(bodyObj);
+            }
+            localAvatar_.bodyNode->setScale(0.58F, 1.15F, 0.36F);
+            localAvatar_.bodyNode->setPosition(0.0F, 0.72F, 0.0F);
+        }
+        if (localAvatar_.headNode) {
+            if (auto* headObj = scene_->createCubeMesh("LocalPlayer_Head", "NimboPlayerAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F})) {
+                localAvatar_.headNode->attachObject(headObj);
+            }
+            localAvatar_.headNode->setScale(0.42F, 0.42F, 0.42F);
+            localAvatar_.headNode->setPosition(0.0F, 1.52F, 0.0F);
+        }
+        localAvatar_.root->setVisible(thirdPersonCamera_);
+    }
+
+    bool thirdPersonCamera_{false};
+    AvatarVisual localAvatar_{};
+    std::unordered_map<std::uint32_t, AvatarVisual> remoteAvatars_{};
+
     physics::Vector3 playerSpawnPos_{0.0F, 1.5F, 0.0F};
     float playerSpawnYaw_{3.14159265F};
     bool shouldQuit_{false};

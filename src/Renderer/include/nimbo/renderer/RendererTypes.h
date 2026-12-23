@@ -29,6 +29,9 @@ namespace Key {
     inline constexpr int Escape = 27;
     inline constexpr int Space = ' ';
     inline constexpr int F1 = 1001;
+    inline constexpr int F2 = 1002;
+    inline constexpr int F3 = 1003;
+    inline constexpr int F4 = 1004;
     inline constexpr int F5 = 1005;
     inline constexpr int F6 = 1006;
     inline constexpr int LeftCtrl = 1010;

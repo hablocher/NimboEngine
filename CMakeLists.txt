@@ -10,6 +10,7 @@ option(NIMBO_BUILD_DEMOS "Build bundled reference demo (GameFPS) alongside the E
 option(NIMBO_ENABLE_COVERAGE "Configure the OpenCppCoverage target." OFF)
 option(NIMBO_USE_JOLT "Build and use Jolt Physics." ON)
 option(NIMBO_USE_OGRE "Build the Ogre rendering backend." ON)
+option(NIMBO_USE_ENET "Build and use ENet UDP networking backend." ON)
 option(NIMBO_BUILD_DOCUMENTATION "Build Nimbo API documentation with Doxygen." OFF)
 option(NIMBO_DOCUMENTATION_ONLY "Configure only the documentation target." OFF)
 

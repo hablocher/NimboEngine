@@ -31,6 +31,37 @@ public:
         }
     }
 
+    /// Atualiza posição e orientação do nó da câmera em terceira pessoa, orbitando atrás do jogador.
+    static void updateThirdPerson(
+        renderer::ICamera& camera,
+        const physics::Vector3& playerPosition,
+        float eyeHeight,
+        float pitch,
+        float yaw,
+        float distance = 4.2F,
+        float heightOffset = 1.1F,
+        const physics::Vector3* boundsMin = nullptr,
+        const physics::Vector3* boundsMax = nullptr) noexcept {
+        if (auto* node = camera.node()) {
+            const float forwardX = std::sin(yaw);
+            const float forwardZ = std::cos(yaw);
+            float camX = playerPosition.x - forwardX * distance;
+            float camZ = playerPosition.z - forwardZ * distance;
+            float camY = playerPosition.y + eyeHeight + heightOffset - std::sin(pitch) * distance * 0.45F;
+
+            if (boundsMin && boundsMax) {
+                camX = std::clamp(camX, boundsMin->x + 0.5F, boundsMax->x - 0.5F);
+                camZ = std::clamp(camZ, boundsMin->z + 0.5F, boundsMax->z - 0.5F);
+                camY = std::clamp(camY, boundsMin->y + 0.6F, boundsMax->y - 0.5F);
+            } else {
+                camY = std::max(camY, playerPosition.y + 0.6F);
+            }
+
+            node->setPosition(camX, camY, camZ);
+            node->setOrientation(pitch * 0.65F, yaw - 3.14159265F, 0.0F);
+        }
+    }
+
     /// Aplica deslocamento do mouse nos eixos de visão com sensibilidade, inversão e limites angulares.
     static LookAnglesResult applyLookInput(
         float currentYaw,

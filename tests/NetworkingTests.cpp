@@ -1,7 +1,12 @@
 #include "nimbo/networking/DestructionReplication.h"
+#include "nimbo/networking/EnetNetworkSession.h"
 #include "nimbo/networking/LobbyProtocol.h"
 #include "nimbo/networking/LoopbackNetworkSession.h"
 #include "nimbo/networking/Protocol.h"
+
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 #include <cmath>
 #include <iostream>
@@ -136,6 +141,63 @@ void testarLobbyProtocol() {
               "RelayPacket deve preservar remetente, destino e payload");
 }
 
+void testarEnetUdpLocal() {
+    using namespace nimbo::networking;
+    if (!isEnetAvailable()) return;
+
+    auto host = createEnetNetworkSession();
+    auto cliente = createEnetNetworkSession();
+    verificar(host && cliente, "Fábrica ENet deve criar sessões");
+
+    constexpr std::uint16_t kTestPort = 17779;
+    verificar(host->host({"Teste UDP", 8, kTestPort}), "Host ENet deve abrir porta UDP local");
+
+    // Em teste no mesmo processo, o host precisa bombear `poll()` em paralelo durante o handshake.
+    std::atomic<bool> pararHost{false};
+    std::atomic<PeerId> clientPeerId{kInvalidPeerId};
+    std::thread hostThread([&]() {
+        while (!pararHost.load()) {
+            for (const auto& ev : host->poll()) {
+                if (ev.kind == NetworkEventKind::Connected) {
+                    clientPeerId.store(ev.peerId);
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+
+    const bool conectou = cliente->connect("127.0.0.1:17779");
+    for (int i = 0; i < 40 && clientPeerId.load() == kInvalidPeerId; ++i) {
+        (void)cliente->poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    pararHost.store(true);
+    hostThread.join();
+
+    verificar(conectou, "Cliente ENet deve conectar em 127.0.0.1");
+    verificar(clientPeerId.load() != kInvalidPeerId, "Host ENet deve receber evento Connected");
+
+    const auto payload = encodeServerNotice("Ola via UDP!", 1);
+    verificar(host->send(clientPeerId.load(), NetworkChannel::ReliableEvents, payload, true),
+              "Host ENet deve enviar pacote confiável ao cliente");
+
+    bool recebeu = false;
+    for (int i = 0; i < 40 && !recebeu; ++i) {
+        (void)host->poll();
+        for (const auto& ev : cliente->poll()) {
+            std::string texto;
+            if (ev.kind == NetworkEventKind::Message && decodeServerNotice(ev.payload, texto) && texto == "Ola via UDP!") {
+                recebeu = true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    verificar(recebeu, "Cliente ENet deve receber mensagem UDP do host");
+
+    cliente->disconnect();
+    host->disconnect();
+}
+
 } // namespace
 
 int main() {
@@ -143,6 +205,7 @@ int main() {
         testarProtocoloBinario();
         testarLoopback();
         testarLobbyProtocol();
+        testarEnetUdpLocal();
         std::cout << "NimboNetworkingTests: OK\n";
         return 0;
     } catch (const std::exception& erro) {

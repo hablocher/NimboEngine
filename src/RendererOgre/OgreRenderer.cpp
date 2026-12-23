@@ -1352,6 +1352,12 @@ public:
             ke.key = Key::Escape;
         } else if (sym == OgreBites::SDLK_F1) {
             ke.key = Key::F1;
+        } else if (sym == OgreBites::SDLK_F2) {
+            ke.key = Key::F2;
+        } else if (sym == OgreBites::SDLK_F3) {
+            ke.key = Key::F3;
+        } else if (sym == OgreBites::SDLK_F4) {
+            ke.key = Key::F4;
         } else if (sym == OgreBites::SDLK_F5) {
             ke.key = Key::F5;
         } else if (sym == OgreBites::SDLK_F6) {
@@ -1394,6 +1400,12 @@ public:
             ke.key = Key::Escape;
         } else if (sym == OgreBites::SDLK_F1) {
             ke.key = Key::F1;
+        } else if (sym == OgreBites::SDLK_F2) {
+            ke.key = Key::F2;
+        } else if (sym == OgreBites::SDLK_F3) {
+            ke.key = Key::F3;
+        } else if (sym == OgreBites::SDLK_F4) {
+            ke.key = Key::F4;
         } else if (sym == OgreBites::SDLK_F5) {
             ke.key = Key::F5;
         } else if (sym == OgreBites::SDLK_F6) {

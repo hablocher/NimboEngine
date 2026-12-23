@@ -124,6 +124,9 @@ KeyCode rawKeyToKeyCode(int rawKey) noexcept {
     if (rawKey == '\r' || rawKey == '\n') return KeyCode::Return;
     if (rawKey == '\t') return KeyCode::Tab;
     if (rawKey == 1001) return KeyCode::F1;
+    if (rawKey == 1002) return KeyCode::F2;
+    if (rawKey == 1003) return KeyCode::F3;
+    if (rawKey == 1004) return KeyCode::F4;
     if (rawKey == 1005) return KeyCode::F5;
     if (rawKey == 1006) return KeyCode::F6;
     if (rawKey == 1010) return KeyCode::LeftCtrl;
