@@ -1,4 +1,5 @@
 #include "nimbo/core/AssetManager.h"
+#include "nimbo/core/EventBus.h"
 #include "nimbo/core/Logger.h"
 #include "nimbo/platform/PlatformInfo.h"
 
@@ -47,6 +48,31 @@ void testLogging() {
         "info and warning logging must use the expected format");
     expect(errors.str() == "[ERROR] engine failed\n",
         "error logging must use the expected format");
+}
+
+void testEventBus() {
+    nimbo::core::EventBus bus;
+    int count = 0;
+    std::string lastPayload;
+
+    {
+        auto handle = bus.subscribeScoped("ping", [&](const std::string& payload) {
+            ++count;
+            lastPayload = payload;
+        });
+        expect(handle.active(), "scoped subscription handle must be active");
+        bus.publish("ping", "ola");
+        expect(count == 1 && lastPayload == "ola", "subscribed handler must receive event");
+    }
+
+    bus.publish("ping", "depois");
+    expect(count == 1, "destroyed scoped handle must unsubscribe automatically");
+
+    const auto id = bus.subscribe("pong", [&](const std::string&) { ++count; });
+    expect(bus.unsubscribe("pong", id), "unsubscribe must return true for existing id");
+    expect(!bus.unsubscribe("pong", id), "unsubscribe must return false for already removed id");
+    bus.publish("pong", "nao");
+    expect(count == 1, "unsubscribed handler must not be called");
 }
 
 void testCrashDiagnostics(const char* exePath) {
@@ -273,6 +299,7 @@ int main(int argc, char* argv[]) {
 
     testPlatformName();
     testLogging();
+    testEventBus();
     testCrashDiagnostics(argc > 0 ? argv[0] : nullptr);
     testAssetManager();
 
