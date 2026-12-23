@@ -1,0 +1,53 @@
+name: Documentation
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar Doxygen
+        run: sudo apt-get update && sudo apt-get install --yes doxygen
+
+      - name: Configurar o CMake
+        run: >
+          cmake -S . -B build
+          -DNIMBO_BUILD_DOCUMENTATION=ON
+          -DNIMBO_BUILD_TESTS=OFF
+          -DNIMBO_USE_JOLT=OFF
+          -DNIMBO_DOCUMENTATION_ONLY=ON
+
+      - name: Gerar documentação
+        run: cmake --build build --target docs
+
+      - name: Preparar artefato do Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/docs/html
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

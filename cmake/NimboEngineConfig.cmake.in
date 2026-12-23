@@ -1,0 +1,21 @@
+# Pacote de configuração CMake da NimboEngine (SDK / Build-Tree Export).
+include("${CMAKE_CURRENT_LIST_DIR}/NimboEngineTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/NimboDemoRuntime.cmake")
+
+if(TARGET Nimbo::NimboEngine AND NOT TARGET Nimbo::Engine)
+    add_library(Nimbo::Engine ALIAS Nimbo::NimboEngine)
+endif()
+
+if(NOT TARGET NimboEngine)
+    add_library(NimboEngine ALIAS Nimbo::Engine)
+endif()
+
+foreach(_mod Core Platform Input Audio Physics World Gameplay Scripting AI Networking Persistence Renderer RendererOgre)
+    if(NOT TARGET Nimbo${_mod})
+        add_library(Nimbo${_mod} ALIAS Nimbo::Engine)
+    endif()
+    if(NOT TARGET Nimbo::${_mod})
+        add_library(Nimbo::${_mod} ALIAS Nimbo::Engine)
+    endif()
+endforeach()
+

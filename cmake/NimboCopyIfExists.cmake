@@ -1,0 +1,3 @@
+if(EXISTS "${NIMBO_SOURCE}")
+    file(COPY_FILE "${NIMBO_SOURCE}" "${NIMBO_DEST}" ONLY_IF_DIFFERENT)
+endif()

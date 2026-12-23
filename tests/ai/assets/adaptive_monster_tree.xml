@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" main_tree_to_execute="AdaptiveMonsterTree">
+  <!-- =================================================================== -->
+  <!-- ÁRVORE DE COMPORTAMENTO ADAPTATIVA NEURAL (GROOT2 / BEHAVIORTREE)   -->
+  <!-- Demonstração avançada integrando redes neurais de antecipação,      -->
+  <!-- vulnerabilidade, ameaça e tomada de decisão contextual estocástica. -->
+  <!-- =================================================================== -->
+  <BehaviorTree ID="AdaptiveMonsterTree">
+    <Fallback name="RootFallback">
+      <!-- 1. Limite da Coleira de 30m: Se exceder, força retorno à base de spawn -->
+      <Sequence name="CheckLeash">
+        <IsLeashExceeded/>
+        <ReturnToSpawnAction/>
+      </Sequence>
+
+      <!-- 2. Combate com o jogador se detectado visualmente ou por ruído/dano -->
+      <Sequence name="CombatSequence">
+        <IsPlayerDetected/>
+        <Fallback name="CombatTactics">
+
+          <!-- 2.1 Erro Intencional Humano / Hesitação guiada pela política neural -->
+          <Sequence name="NeuralMistakeBranch">
+            <PolicySuggests action="HesitateMistake"/>
+            <HesitateAction/>
+          </Sequence>
+
+          <!-- 2.2 Auto-preservação: se ameaça estiver crítica (> 0.7) ou vida baixa (<= 25%) -->
+          <Fallback name="DefenseChoices">
+            <Sequence name="HighThreatEvade">
+              <IsThreatHigh threshold="0.7"/>
+              <EvadeThreatAction/>
+            </Sequence>
+            <Sequence name="LowHealthRetreat">
+              <IsHealthLow/>
+              <ReturnToSpawnAction/>
+            </Sequence>
+          </Fallback>
+
+          <!-- 2.3 Exploração de Abertura: jogador em salto, recarregando ou vulnerável -->
+          <Sequence name="OpeningExploitation">
+            <IsPlayerVulnerable threshold="0.55"/>
+            <ExploitOpeningAction/>
+          </Sequence>
+
+          <!-- 2.4 Antecipação Cinemática de Rota: intercepta onde o jogador estará -->
+          <Sequence name="NeuralInterceptBranch">
+            <PolicySuggests action="PredictiveIntercept"/>
+            <PredictiveInterceptAction/>
+          </Sequence>
+
+          <!-- 2.5 Tática de flanqueamento contornando a visão do jogador -->
+          <Sequence name="FlankTactic">
+            <ShouldFlank/>
+            <TacticalFlankAction/>
+          </Sequence>
+
+          <!-- 2.6 Engajamento ofensivo padrão -->
+          <PursueAndAttackAction/>
+        </Fallback>
+      </Sequence>
+
+      <!-- 3. Comportamento passivo padrão: patrulha e vigília ao redor do spawn -->
+      <PatrolIdleAction/>
+    </Fallback>
+  </BehaviorTree>
+
+  <!-- =================================================================== -->
+  <!-- METADADOS DOS NÓS DA NIMBO ENGINE PARA EDIÇÃO NO GROOT2                  -->
+  <!-- =================================================================== -->
+  <TreeNodesModel>
+    <Condition ID="IsHealthLow">
+      <description>Verifica se o percentual de vida atual está abaixo do limite de recuo tático configurado.</description>
+    </Condition>
+    <Condition ID="IsLeashExceeded">
+      <description>Verifica se a distância da criatura até a origem de spawn excede o limite máximo da coleira (30m).</description>
+    </Condition>
+    <Condition ID="IsPlayerDetected">
+      <description>Detecta se o jogador foi avistado no cone de visão ou se a criatura sofreu dano recente.</description>
+    </Condition>
+    <Condition ID="ShouldFlank">
+      <description>Verifica se a tática de combate ativa da entidade é de flanqueamento lateral.</description>
+    </Condition>
+    <Condition ID="IsPlayerVulnerable">
+      <input_port name="threshold" default="0.55">Limite de vulnerabilidade neural para considerar o jogador vulnerável [0.0 a 1.0]</input_port>
+      <description>Verifica se o classificador neural de vulnerabilidade ultrapassa o threshold</description>
+    </Condition>
+    <Condition ID="IsThreatHigh">
+      <input_port name="threshold" default="0.7">Limite de perigo para considerar ameaça alta [0.0 a 1.0]</input_port>
+      <description>Verifica se o estimador neural de ameaça ultrapassa o threshold</description>
+    </Condition>
+    <Condition ID="PolicySuggests">
+      <input_port name="action">Nome da ação tática recomendada pela política neural (ex: PredictiveIntercept, ExploitOpening, HesitateMistake)</input_port>
+      <description>Verifica se a política neural sugeriu uma ação específica</description>
+    </Condition>
+    <Action ID="PatrolIdleAction">
+      <description>Comportamento padrão passivo de vigília e patrulha ao redor do ninho ou base de spawn.</description>
+    </Action>
+    <Action ID="PursueAndAttackAction">
+      <description>Perseguição ofensiva direta ou manutenção de distância ideal de tiro balístico.</description>
+    </Action>
+    <Action ID="ReturnToSpawnAction">
+      <description>Comanda a locomoção de retorno suave ou rápida até a base de spawn.</description>
+    </Action>
+    <Action ID="TacticalFlankAction">
+      <description>Manobra de aproximação tática contornando o campo de visão do jogador.</description>
+    </Action>
+    <Action ID="ExploitOpeningAction">
+      <description>Executa investida agressiva aproveitando uma abertura, salto ou recarga do jogador.</description>
+    </Action>
+    <Action ID="PredictiveInterceptAction">
+      <description>Persegue a posição antecipada pelas redes neurais cinemáticas do jogador.</description>
+    </Action>
+    <Action ID="EvadeThreatAction">
+      <description>Executa esquiva rápida defensiva quando a ameaça calculada está alta.</description>
+    </Action>
+    <Action ID="TakeCoverAction">
+      <description>Recua taticamente para buscar cobertura e recuperar compostura.</description>
+    </Action>
+    <Action ID="HesitateAction">
+      <description>Hesitação intencional simulando erro humano controlado por temperatura/dificuldade.</description>
+    </Action>
+  </TreeNodesModel>
+</root>

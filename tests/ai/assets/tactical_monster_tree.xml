@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" main_tree_to_execute="TacticalMonsterTree">
+  <!-- =================================================================== -->
+  <!-- ÁRVORE DE COMPORTAMENTO TÁTICA E ADAPTATIVA DOS GUARDIÕES           -->
+  <!-- Formato: BehaviorTree.CPP v4 (Compatível com o editor Groot2)       -->
+  <!-- Integra aprendizado neural online, antecipação e erros intencionais -->
+  <!-- =================================================================== -->
+  <BehaviorTree ID="TacticalMonsterTree">
+    <Fallback name="RootFallback">
+      <!-- 1. Limite da Coleira de 30m: Se exceder, força desengajamento e retorno à base -->
+      <Sequence name="CheckLeash">
+        <IsLeashExceeded/>
+        <ReturnToSpawnAction/>
+      </Sequence>
+
+      <!-- 2. Combate com o jogador se detectado visualmente ou engajado por dano -->
+      <Sequence name="CombatSequence">
+        <IsPlayerDetected/>
+        <Fallback name="CombatChoice">
+          <!-- 2.1 Evasão Imediata sob Ameaça Crítica Predita por Rede Neural -->
+          <Sequence name="EvadeThreatNeural">
+            <IsThreatHigh threshold="0.7"/>
+            <Fallback name="EvadeOrCover">
+              <EvadeThreatAction/>
+              <TakeCoverAction/>
+            </Fallback>
+          </Sequence>
+
+          <!-- 2.2 Hesitação / Erro Humano Intencional gerado pela política Bandit -->
+          <Sequence name="HesitationMistake">
+            <PolicySuggests action="HesitateMistake"/>
+            <HesitateAction duration="0.4"/>
+          </Sequence>
+
+          <!-- 2.3 Exploração Agressiva de Vulnerabilidade do Jogador (Salto / Pouso) -->
+          <Sequence name="ExploitPlayerOpening">
+            <IsPlayerVulnerable threshold="0.6"/>
+            <ExploitOpeningAction/>
+          </Sequence>
+
+          <!-- 2.4 Antecipação Preditiva da Rota do Jogador (Mira e Interceptação) -->
+          <Sequence name="PredictiveRoute">
+            <PolicySuggests action="PredictiveIntercept"/>
+            <PredictiveInterceptAction/>
+          </Sequence>
+
+          <!-- 2.5 Recuo tático defensivo se a vida estiver criticamente baixa (<= 25%) -->
+          <Sequence name="LowHealthRetreat">
+            <IsHealthLow/>
+            <ReturnToSpawnAction/>
+          </Sequence>
+
+          <!-- 2.6 Tática de flanqueamento contornando a visão do jogador -->
+          <Sequence name="FlankTactic">
+            <ShouldFlank/>
+            <TacticalFlankAction/>
+          </Sequence>
+
+          <!-- 2.7 Engajamento de combate ofensivo padrão (avanço direto ou atirador) -->
+          <PursueAndAttackAction/>
+        </Fallback>
+      </Sequence>
+
+      <!-- 3. Comportamento passivo padrão: vigília, patrulha e dispersão ao redor da base -->
+      <PatrolIdleAction/>
+    </Fallback>
+  </BehaviorTree>
+
+  <!-- =================================================================== -->
+  <!-- MODELO DE NÓS CUSTOMIZADOS DA ENGINE NIMBO (PARA O GROOT2)          -->
+  <!-- =================================================================== -->
+  <TreeNodesModel>
+    <Condition ID="IsHealthLow">
+      <description>Verifica se o percentual de vida atual esta abaixo do limite de recuo tatico configurado.</description>
+    </Condition>
+    <Condition ID="IsLeashExceeded">
+      <description>Verifica se a distancia da criatura ate a origem de spawn excede o limite maximo da coleira (30m).</description>
+    </Condition>
+    <Condition ID="IsPlayerDetected">
+      <description>Detecta se o jogador foi avistado no cone de visao ou se a criatura sofreu dano recente.</description>
+    </Condition>
+    <Condition ID="ShouldFlank">
+      <description>Verifica se a tatica de combate ativa da entidade e de flanqueamento lateral.</description>
+    </Condition>
+    <Condition ID="IsPlayerVulnerable">
+      <input_port name="threshold" type="float" default="0.6">Limite minimo do score neural de vulnerabilidade [0, 1].</input_port>
+      <description>Condicao neural: avalia se o modelo neural detectou abertura tatica no jogador.</description>
+    </Condition>
+    <Condition ID="IsThreatHigh">
+      <input_port name="threshold" type="float" default="0.7">Limite de risco neural [0, 1] para recuo.</input_port>
+      <description>Condicao neural: avalia se a rede neural prevê dano iminente pelo jogador.</description>
+    </Condition>
+    <Condition ID="PolicySuggests">
+      <input_port name="action" type="std::string">Nome da acao tatica sugerida pela politica bandit.</input_port>
+      <description>Condicao neural: consulta se o bandit contextual selecionou esta acao para o contexto atual.</description>
+    </Condition>
+
+    <Action ID="PatrolIdleAction">
+      <description>Comportamento padrao passivo de vigilia e patrulha ao redor do ninho ou base de spawn.</description>
+    </Action>
+    <Action ID="PursueAndAttackAction">
+      <description>Perseguicao ofensiva direta ou manutencao de distancia ideal de tiro balistico.</description>
+    </Action>
+    <Action ID="ReturnToSpawnAction">
+      <description>Comanda a locomocao de retorno suave ou rapida ate a base de spawn.</description>
+    </Action>
+    <Action ID="TacticalFlankAction">
+      <description>Manobra de aproximacao tatica contornando o campo de visao do jogador.</description>
+    </Action>
+    <Action ID="ExploitOpeningAction">
+      <description>Investida agressiva antecipada para capitalizar na vulnerabilidade predita do jogador.</description>
+    </Action>
+    <Action ID="PredictiveInterceptAction">
+      <description>Move-se em rota de interceptacao para a posicao futura antecipada da rede neural.</description>
+    </Action>
+    <Action ID="EvadeThreatAction">
+      <description>Manobra evasiva rapida (dash ou salto lateral) fugindo da linha de visada prevista.</description>
+    </Action>
+    <Action ID="TakeCoverAction">
+      <description>Procura e desloca-se para a cobertura mais proxima em relacao a mira do jogador.</description>
+    </Action>
+    <Action ID="HesitateAction">
+      <input_port name="duration" type="float" default="0.4">Duracao da hesitacao em segundos.</input_port>
+      <description>Erro humano intencional: congela brevemente ou retarda o disparo para dar margem de reacao.</description>
+    </Action>
+  </TreeNodesModel>
+</root>

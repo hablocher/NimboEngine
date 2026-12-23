@@ -1,0 +1,36 @@
+// ============================================================================
+// Nimbo Engine - Definições Genéricas de Entidades para TrenchBroom (.fgd)
+// ============================================================================
+
+@SolidClass = worldspawn : "Mundo principal da cena"
+[
+    message(string) : "Nome do mapa"
+]
+
+@SolidClass color(140 140 160) = func_wall : "Parede ou obstáculo sólido estático" []
+@SolidClass color(100 180 100) = func_grass : "Área de vegetação rasteira" []
+@SolidClass color(180 140 80) = func_ramp : "Rampa de travessia" []
+@SolidClass color(180 180 80) = func_platform : "Plataforma elevada" []
+@SolidClass color(140 100 180) = func_stair : "Escada com degraus" []
+@SolidClass color(80 160 200) = func_ladder : "Escada vertical de marinheiro" []
+
+@PointClass base() size(-16 -16 0, 16 16 56) color(0 255 0) = info_player_start : "Ponto inicial do jogador"
+[
+    angle(integer) : "Ângulo inicial (graus)" : 0
+]
+
+@PointClass size(-16 -16 -16, 16 16 16) color(255 200 0) = trigger_script : "Gatilho espacial de script (Lua/callbacks)"
+[
+    targetname(string) : "Nome do gatilho"
+    event(string) : "Nome do evento disparado"
+    radius(float) : "Raio de ativação (metros)" : "4.0"
+    once(integer) : "Disparar apenas uma vez (1=sim, 0=não)" : 1
+]
+
+@PointClass size(-8 -8 0, 8 8 32) color(255 140 0) = light_torch : "Tocha luminosa dinâmica"
+[
+    targetname(string) : "Nome da tocha"
+]
+
+@PointClass size(-16 -16 0, 16 16 96) color(34 139 34) = prop_tree : "Árvore decorativa" []
+@PointClass size(-16 -16 0, 16 16 32) color(50 180 50) = prop_bush : "Arbusto decorativo" []
