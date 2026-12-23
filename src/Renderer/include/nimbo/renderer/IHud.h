@@ -85,6 +85,9 @@ public:
         (void)sprinting;
         (void)exhausted;
     }
+
+    /// Exibe ou oculta a retícula central de mira (habilitada por padrão em 3ª pessoa).
+    virtual void setCrosshairVisible(bool visible) { (void)visible; }
 };
 
 } // namespace nimbo::renderer

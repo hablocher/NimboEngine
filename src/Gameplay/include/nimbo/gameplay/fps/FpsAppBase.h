@@ -6,6 +6,9 @@
 #include "nimbo/audio/Audio.h"
 #include "nimbo/core/AssetManager.h"
 #include "nimbo/core/Logger.h"
+#include "nimbo/gameplay/fps/FpsAppConfig.h"
+#include "nimbo/gameplay/fps/FpsAppTypes.h"
+#include "nimbo/gameplay/fps/FpsAvatarPresenter.h"
 #include "nimbo/gameplay/fps/FpsCameraController.h"
 #include "nimbo/gameplay/fps/FpsGame.h"
 #include "nimbo/gameplay/fps/FpsHudPresenter.h"
@@ -57,174 +60,6 @@
 #include <vector>
 
 namespace nimbo::gameplay::fps {
-
-class FpsAppBase;
-
-/**
- * @brief Estado completo de uma criatura dinâmica da aplicação FPS.
- * A engine mantém posição, física, IA e timers; a demo pode preencher perfis e callbacks.
- * @see https://en.wikipedia.org/wiki/Entity_component_system
- */
-struct DynamicMonsterInstance {
-    std::string name;
-    std::string type;
-    std::uint64_t scriptHandle{0}; ///< Identificador opaco registrado no runtime de scripts.
-    physics::Vector3 basePosition{};
-    physics::Vector3 currentPosition{};
-    physics::Vector3 boxHalfExtent{0.45F, 1.0F, 0.45F};
-    float baseYaw{0.0F};
-    float currentYaw{0.0F};
-    float health{300.0F};
-    float maxHealth{300.0F};
-    bool alive{true};
-    float idlePhase{0.0F};
-    MonsterPowerProfile power{};
-    MonsterSpellProfile spell{};
-    MonsterNightLightProfile nightLight{};
-    std::string hitSound{"audio/player_hit.wav"};
-    std::string defeatSound{"audio/monster_defeat.wav"};
-    std::string meshFile{"monster.mesh"};
-    float hitReactionTimer{0.0F};
-    physics::Vector3 hitImpulse{};
-    float defeatTimer{0.0F};
-    float shootCooldown{0.0F};
-    float shootInterval{2.2F};
-    gameplay::BotDefenseProfile defense{};
-    float defenseReactionTimer{0.0F};
-    std::unique_ptr<ai::ITacticalBotAi> aiController{};
-    renderer::ISceneNode* node{nullptr};
-    renderer::ISceneObject* visualObject{nullptr};
-    physics::IRigidBodyWorld::BodyHandle physicsBody{0};
-    bool isBoss{false};
-    int bossPhase{1};
-    bool enrageAnnounced{false};
-    float bossSpecialCooldown{6.0F};
-    float telegraphTimer{0.0F};
-    int pendingBossSpecial{0};
-    std::string spriteMaterial{};
-    float spriteWidth{1.6F};
-    float spriteHeight{2.3F};
-    bool isSprite{true};
-
-    /// Retorna true somente quando há material de sprite e o modo sprite está ativo.
-    bool usesSprite() const { return isSprite && !spriteMaterial.empty(); }
-};
-
-/// Cria sprite ou malha conforme a configuração; sprites sem material caem para malha.
-inline renderer::ISceneObject* createMonsterVisual(DynamicMonsterInstance& inst, renderer::IScene& scene) {
-    const std::string nome = inst.name + "Visual";
-    if (inst.usesSprite()) {
-        if (auto* objeto = scene.createSpriteQuad(nome, inst.spriteMaterial, inst.spriteWidth, inst.spriteHeight)) {
-            return objeto;
-        }
-    }
-    return inst.meshFile.empty() ? nullptr : scene.createMeshObject(nome, inst.meshFile);
-}
-
-/// Projétil de magia elemental disparado por criaturas contra o jogador.
-struct MonsterSpellProjectile {
-    physics::Vector3 position{};
-    physics::Vector3 velocity{};
-    float lifetime{0.0F};
-    float maxLifetime{3.5F};
-    float damage{20.0F};
-    float radius{0.35F};
-    std::string spellName{};
-    renderer::ISceneNode* node{nullptr};
-    renderer::ISceneObject* visualObject{nullptr};
-    bool active{false};
-};
-
-/**
- * @brief Configuração injetável da aplicação FPS.
- * Fábricas substituem backends; callbacks adicionam regras da demo sem acoplar a engine.
- * @see https://en.wikipedia.org/wiki/Dependency_injection
- */
-struct FpsAppEnvironmentConfig {
-    std::string helpText; ///< Texto do guia exibido no menu de ajuda.
-    std::string mapAssetPath; ///< URI de mapa; vazio usa fallbackMapCreator.
-    std::string saveDirectory{"saves"};
-    std::string saveSlot{"default"};
-    std::string saveTag{"game-fps"};
-    renderer::Color backgroundColor{0.08F, 0.16F, 0.32F, 1.0F};
-    renderer::Color ambientLightColor{0.35F, 0.35F, 0.35F, 1.0F};
-    physics::Vector3 directionalLightDir{-0.3F, -1.0F, -0.2F};
-    renderer::Color directionalLightColor{1.0F, 1.0F, 1.0F, 1.0F};
-    float masterVolume{0.8F};
-    float cameraEyeHeight{1.5F}; ///< Altura da câmera em relação à base do jogador.
-    float hitscanRayLength{30.0F}; ///< Alcance visual e físico da arma instantânea.
-    float projectileRadius{0.20F};
-    std::string projectileName{"Projectile"};
-    std::string projectileMaterial{"NimboProjectileMaterial"};
-    renderer::Color projectileColor{1.0F, 0.7F, 0.05F, 1.0F};
-    std::size_t defaultFragmentBudget{24}; ///< Máximo padrão de detritos visíveis.
-    std::function<world::MapDefinition()> fallbackMapCreator{}; ///< Mapa em memória quando o asset não está disponível.
-    std::array<FpsTargetConfig, 4> targetConfigs{};
-    std::string walkModeName{"WALK"};
-    std::string sprintModeName{"SPRINT [SHIFT]"};
-    std::string ladderModeName{"LADDER (W/S climb, Space jump)"};
-    std::string flightModeName{"FLY"};
-    std::string primaryAliveStatus{"ALIVE"};
-    std::string primaryDefeatedStatus{"DEFEATED"};
-    std::string hitscanWeaponName{"HITSCAN (blue)"};
-    std::string projectileWeaponName{"PROJECTILE (green)"};
-    std::string musicAssetPath{};
-    ai::AiBackendKind defaultAiBackend{ai::AiBackendKind::BehaviorTreeCpp};
-    std::string behaviorTreeAssetPath{"assets://ai/tactical_monster_tree.xml"};
-    std::vector<std::string> spawnableMonsterTypes{}; ///< Tipos disponíveis para invocação aleatória.
-    std::string mainMenuTitle{"MENU INICIAL"};
-    std::string mainMenuText{"=== MENU INICIAL ===\n[1] NOVO JOGO\n[2] SAIR"};
-    std::string pauseMenuText{"=== JOGO PAUSADO ===\n[1] CONTINUAR\n[2] NOVO JOGO\n[3] SAIR"};
-    std::string gameOverMenuText{"=== FIM DE JOGO ===\n[1] NOVO JOGO\n[2] SAIR"};
-    std::string newGameMessage{"NOVO JOGO INICIADO!"};
-    std::string musicOnMessage{"MÚSICA: ATIVADA (M)"};
-    std::string musicOffMessage{"MÚSICA: DESATIVADA (M)"};
-    std::function<std::unique_ptr<audio::IAudio>()> audioFactory{};
-    std::function<std::unique_ptr<persistence::ISaveStore>(const std::string&)> saveFactory{};
-    std::function<std::unique_ptr<physics::IRigidBodyWorld>()> physicsFactory{};
-    std::function<std::unique_ptr<input::IGamepadBackend>()> gamepadFactory{};
-    std::function<std::unique_ptr<ai::ITacticalBotAi>(ai::TacticalBotConfig, std::uint64_t)> aiFactory{};
-    std::function<void(renderer::IScene&)> onConfigureLighting{}; ///< Iluminação personalizada da demo.
-    std::function<void(renderer::IScene&)> onRegisterMaterials{}; ///< Registro de materiais adicionais.
-    /// Configura perfis e atributos antes da criação visual/física.
-    std::function<void(DynamicMonsterInstance&, std::uint64_t)> onConfigureMonster{};
-    /// Notifica a criação após a instância receber nó e objeto visual.
-    std::function<void(DynamicMonsterInstance&)> onMonsterCreated{};
-    /// Notifica cada atualização de criatura, inclusive derrota.
-    std::function<void(DynamicMonsterInstance&, float)> onMonsterUpdated{};
-    /// Notifica remoção ao limpar criaturas de uma partida.
-    std::function<void(DynamicMonsterInstance&)> onMonsterRemoved{};
-    /// Encaminha gatilhos de mapa à aplicação; a engine não conhece o evento temático.
-    std::function<void(const world::EntitySpawnDefinition&, FpsAppBase&)> onMapTrigger{};
-    /// Avalia se o chefe deve iniciar a telegrafia de um especial.
-    std::function<void(DynamicMonsterInstance&, float, FpsAppBase&)> onBossEvaluateSpecial{};
-    /// Executa o especial após a telegrafia.
-    std::function<void(DynamicMonsterInstance&, const physics::Vector3&, FpsAppBase&)> onBossSpecialAttack{};
-    /// Callback opcional para teclas extras tratadas pelo jogo durante a partida (ex.: armas 3/4).
-    std::function<bool(int, FpsAppBase&)> onExtraKeyPressed{};
-    /// Callback opcional que informa o nome da arma ativa para o HUD.
-    std::function<std::string()> onActiveWeaponName{};
-    /// Callback opcional que acrescenta uma linha de status/missão ao HUD.
-    std::function<std::string()> onExtraHudStatus{};
-    /// Callback opcional executado a cada frame para polling/broadcast de rede.
-    std::function<void(float, FpsAppBase&)> onNetworkTick{};
-    DayNightConfig dayNightConfig{};
-    std::string defaultSkyMaterial{};
-    bool enableShadows{true};
-    renderer::Color shadowColor{0.25F, 0.25F, 0.25F, 1.0F};
-    float shadowFarDistance{65.0F};
-    bool showStaticTargetsInScene{true}; ///< Exibe alvos fixos da arena.
-    bool spawnMonstersFromMap{false}; ///< Habilita criação automática dos NPCs do mapa.
-};
-
-
-/// Estados do fluxo principal da aplicação (Menu Inicial, Partida Ativa, Pausa, Derrota/Game Over).
-enum class GameFlowState {
-    MainMenu,     ///< Menu inicial principal exibido ao abrir o jogo ou ao selecionar 'Sair para o Menu'.
-    Playing,      ///< Partida em andamento com simulação física, combate e captura de câmera ativos.
-    PausedMenu,   ///< Simulação suspensa temporariamente via tecla ESC com opções de continuar, reiniciar ou sair.
-    GameOverMenu  ///< Tela de derrota exibida após o esgotamento dos pontos de vida do jogador.
-};
 
 /**
  * @brief Classe base agnóstica que orquestra o ciclo de vida completo de uma aplicação FPS.
@@ -591,7 +426,9 @@ public:
         if (damageBorderLeftNode_) damageBorderLeftNode_->setVisible(false);
         if (damageBorderRightNode_) damageBorderRightNode_->setVisible(false);
 
-        weaponPresenter_.setVisible(true);
+        playerDeathTimer_ = 0.0F;
+        avatarPresenter_.resetLocalOrientation(game_.player().yaw);
+        weaponPresenter_.setVisible(!thirdPersonCamera_);
 
         if (hud_) {
             hud_->setMenuVisible(false);
@@ -609,7 +446,9 @@ public:
     /// Fecha o menu e retoma o loop de simulação.
     void resumeGame() {
         if (flowState_ != GameFlowState::PausedMenu) return;
-        weaponPresenter_.setVisible(true);
+        playerDeathTimer_ = 0.0F;
+        avatarPresenter_.resetLocalOrientation(game_.player().yaw);
+        weaponPresenter_.setVisible(!thirdPersonCamera_);
         if (hud_) {
             hud_->setMenuVisible(false);
             hud_->setMouseCaptured(true);
@@ -749,6 +588,11 @@ public:
     /// Cria criatura com posição solicitada ou busca um ponto seguro no mapa.
     bool spawnMonster(std::string_view requestedType, std::optional<physics::Vector3> requestedPosition = std::nullopt) {
         if (!scene_ || !debrisWorld_ || (requestedType.empty() && config_.spawnableMonsterTypes.empty())) return false;
+        if (requestedType.empty() && !requestedPosition.has_value() && config_.onBeforeSpawnMonster) {
+            if (!config_.onBeforeSpawnMonster(requestedType, *this)) {
+                return false;
+            }
+        }
 
         static std::uint64_t spawnCounter = 0;
         spawnCounter++;
@@ -888,6 +732,9 @@ public:
             }
             core::logInfo("Bot invocado distante do jogador: " + criado.name + " (" + criado.type + ") a " + std::to_string(static_cast<int>(distSpawned)) + "m; visual=" +
                           (criado.usesSprite() ? "sprite:" + criado.spriteMaterial : "malha:" + criado.meshFile) + assetInfo);
+            if (config_.onMonsterSpawned) {
+                config_.onMonsterSpawned(criado, *this);
+            }
             return true;
         }
         return false;
@@ -909,7 +756,8 @@ public:
         float radius,
         std::string_view spellName,
         std::string_view materialName,
-        const renderer::Color& color) {
+        const renderer::Color& color,
+        bool suppressNetworkCallback = false) {
         if (!scene_) return;
 
         MonsterSpellProjectile* proj = nullptr;
@@ -949,6 +797,9 @@ public:
             proj->node->setPosition(spawnPos.x, spawnPos.y, spawnPos.z);
             proj->node->setVisible(true);
         }
+        if (!suppressNetworkCallback && config_.onMonsterSpellFired) {
+            config_.onMonsterSpellFired(spawnPos, dir, speed, damage, radius, spellName, materialName, color);
+        }
     }
 
     /// Aplica lentidão temporária ao jogador.
@@ -983,65 +834,114 @@ public:
         }
     }
 
+    /// Indica se a aplicação está atualmente no Menu Principal.
+    bool isInMainMenu() const noexcept { return flowState_ == GameFlowState::MainMenu; }
+
     /// Indica se a câmera em terceira pessoa está ativa.
     bool isThirdPerson() const noexcept { return thirdPersonCamera_; }
 
-    /// Cria ou atualiza o avatar visual de um jogador remoto conectado na mesma sessão.
-    void upsertRemotePlayer(std::uint32_t peerId, const physics::Vector3& pos, float yaw) {
-        if (!scene_ || peerId == 0) return;
-        auto it = remoteAvatars_.find(peerId);
-        if (it == remoteAvatars_.end()) {
-            scene_->createMaterial("NimboRemoteAvatarBody", {0.18F, 0.62F, 0.95F, 1.0F});
-            scene_->createMaterial("NimboRemoteAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F});
-            const std::string prefix = "RemotePlayer_" + std::to_string(peerId);
-            AvatarVisual visual;
-            auto* rootParent = scene_->rootNode();
-            if (!rootParent) return;
-            visual.root = rootParent->createChildNode(prefix + "_Root");
-            if (visual.root) {
-                visual.bodyNode = visual.root->createChildNode(prefix + "_BodyNode");
-                visual.headNode = visual.root->createChildNode(prefix + "_HeadNode");
-                if (visual.bodyNode) {
-                    if (auto* bodyObj = scene_->createCubeMesh(prefix + "_Body", "NimboRemoteAvatarBody", {0.18F, 0.62F, 0.95F, 1.0F})) {
-                        visual.bodyNode->attachObject(bodyObj);
-                    }
-                    visual.bodyNode->setScale(0.58F, 1.15F, 0.36F);
-                    visual.bodyNode->setPosition(0.0F, 0.72F, 0.0F);
-                }
-                if (visual.headNode) {
-                    if (auto* headObj = scene_->createCubeMesh(prefix + "_Head", "NimboRemoteAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F})) {
-                        visual.headNode->attachObject(headObj);
-                    }
-                    visual.headNode->setScale(0.42F, 0.42F, 0.42F);
-                    visual.headNode->setPosition(0.0F, 1.52F, 0.0F);
+    /// Acesso público somente leitura às criaturas dinâmicas ativas (ex.: replicação de rede pelo host).
+    const std::vector<DynamicMonsterInstance>& activeMonsters() const noexcept { return dynamicMonsters_; }
+
+    /// Retorna a posição do jogador mais próximo (host local ou qualquer avatar remoto conectado).
+    physics::Vector3 nearestPlayerPosition(const physics::Vector3& origin) const noexcept {
+        return avatarPresenter_.nearestPlayerPosition(origin, game_.player().position);
+    }
+
+    /// Cria ou atualiza um monstro espelhado vindo do host da sala (sem IA local duplicada).
+    void syncRemoteMonster(std::uint32_t remoteId,
+                           std::string_view monsterType,
+                           const physics::Vector3& pos,
+                           float yaw,
+                           float health,
+                           float maxHealth,
+                           bool alive,
+                           std::uint8_t action = 0) {
+        if (!scene_ || remoteId == 0) return;
+        const std::string remoteName = "RemoteMonster_" + std::to_string(remoteId);
+        auto it = std::find_if(dynamicMonsters_.begin(), dynamicMonsters_.end(),
+                               [&](const DynamicMonsterInstance& m) { return m.name == remoteName; });
+        if (!alive) {
+            if (it != dynamicMonsters_.end()) {
+                it->alive = false;
+                if (it->node) it->node->setVisible(false);
+            }
+            return;
+        }
+        if (it == dynamicMonsters_.end()) {
+            DynamicMonsterInstance inst;
+            inst.name = remoteName;
+            inst.type = std::string(monsterType);
+            inst.scriptHandle = remoteId;
+            inst.basePosition = pos;
+            inst.currentPosition = pos;
+            inst.baseYaw = yaw;
+            inst.currentYaw = yaw;
+            inst.health = health;
+            inst.maxHealth = maxHealth;
+            inst.alive = true;
+            if (config_.onConfigureMonster) {
+                config_.onConfigureMonster(inst, remoteId);
+            }
+            inst.name = remoteName;
+            inst.type = std::string(monsterType);
+            inst.health = health;
+            inst.maxHealth = maxHealth;
+            inst.aiController.reset(); // Cliente apenas espelha o estado do host.
+            if (auto* root = scene_->rootNode()) {
+                inst.node = root->createChildNode(inst.name);
+                if (inst.node) {
+                    inst.visualObject = createMonsterVisual(inst, *scene_);
+                    if (inst.visualObject) inst.node->attachObject(inst.visualObject);
+                    inst.node->setPosition(pos.x, pos.y, pos.z);
+                    inst.node->setOrientation(0.0F, yaw, 0.0F);
                 }
             }
-            it = remoteAvatars_.emplace(peerId, visual).first;
-            core::logInfo("Avatar remoto criado para PeerId=" + std::to_string(peerId));
+            if (config_.onMonsterCreated) {
+                config_.onMonsterCreated(inst);
+            }
+            dynamicMonsters_.push_back(std::move(inst));
+            core::logInfo("Monstro remoto sincronizado do host: " + remoteName + " [" + std::string(monsterType) + "]");
+            return;
         }
-        if (it->second.root) {
-            it->second.root->setPosition(pos.x, pos.y, pos.z);
-            it->second.root->setOrientation(0.0F, yaw, 0.0F);
-            it->second.root->setVisible(true);
+        it->currentPosition = pos;
+        it->currentYaw = yaw;
+        it->health = health;
+        it->maxHealth = maxHealth;
+        it->alive = true;
+        it->lastAiAction = action;
+        if (action == 3) {
+            it->hitReactionTimer = std::max(it->hitReactionTimer, 0.35F);
+        } else if (action == 2) {
+            it->shootCooldown = std::max(it->shootCooldown, 0.25F);
+        } else if (action == 4 && it->defeatTimer <= 0.0F) {
+            it->defeatTimer = 0.01F;
         }
+        if (it->node) {
+            it->node->setVisible(true);
+            it->node->setPosition(pos.x, pos.y, pos.z);
+            it->node->setOrientation(0.0F, yaw, 0.0F);
+        }
+    }
+
+    /// Reproduz o efeito visual (traçante/clarão) do disparo de outro jogador da sala.
+    void triggerRemoteShotEffect(WeaponKind kind, const physics::Vector3& start, const physics::Vector3& end) {
+        weaponPresenter_.triggerShot(kind, start, end);
+    }
+
+    /// Cria ou atualiza o avatar visual de um jogador remoto conectado na mesma sessão.
+    void upsertRemotePlayer(std::uint32_t peerId, const physics::Vector3& pos, float yaw) {
+        avatarPresenter_.upsertRemote(scene_, config_.playerMeshFile, peerId, pos, yaw);
     }
 
     /// Remove ou oculta o avatar de um jogador remoto que saiu da sessão.
     void removeRemotePlayer(std::uint32_t peerId) {
-        auto it = remoteAvatars_.find(peerId);
-        if (it == remoteAvatars_.end()) return;
-        if (it->second.root) {
-            it->second.root->setVisible(false);
-        }
-        remoteAvatars_.erase(it);
+        avatarPresenter_.removeRemote(peerId);
     }
 
     /// Oculta e limpa todos os avatares de jogadores remotos.
     void clearRemotePlayers() {
-        for (auto& [_, visual] : remoteAvatars_) {
-            if (visual.root) visual.root->setVisible(false);
-        }
-        remoteAvatars_.clear();
+        avatarPresenter_.clearRemotes();
     }
 
     /// Reproduz um asset de áudio pela URI da aplicação.
@@ -1282,7 +1182,11 @@ public:
                     : ai::neural::CombatEventKind::PlayerFiredHitscan,
                 .timestamp = dynamicIdleTimer_
             });
-            physics::Vector3 start{player.position.x, player.position.y + 1.3F, player.position.z};
+            // Calcula a ponta exata da arma na mão direita para que os tiros saiam da arma (1ª e 3ª pessoa).
+            const physics::Vector3 start{
+                player.position.x + std::cos(player.yaw) * 0.36F + std::sin(player.yaw) * 0.78F,
+                player.position.y + (player.crouching ? 0.72F : 1.15F) + std::sin(player.pitch) * 0.25F,
+                player.position.z - std::sin(player.yaw) * 0.36F + std::cos(player.yaw) * 0.78F};
             const physics::Vector3 rayDir{
                 std::sin(player.yaw) * std::cos(player.pitch),
                 std::sin(player.pitch),
@@ -1450,6 +1354,9 @@ public:
                 }
             }
             weaponPresenter_.triggerShot(weaponBefore, start, end);
+            if (config_.onPlayerFired) {
+                config_.onPlayerFired(weaponBefore, start, end, *this);
+            }
             inputBridge_.inputManager().setGamepadRumble(0.4F, 0.7F, 80);
         }
 
@@ -1505,6 +1412,11 @@ public:
                 quitApp();
                 return true;
             }
+            // Permite que o jogo exponha opções de Multiplayer (ex.: 3/4/5) diretamente no Menu Principal.
+            if (flowState_ == GameFlowState::MainMenu && config_.onExtraKeyPressed &&
+                config_.onExtraKeyPressed(event.key, *this)) {
+                return true;
+            }
             return true;
         }
 
@@ -1516,7 +1428,12 @@ public:
 
         if (event.key == 'v' || event.key == 'V') {
             thirdPersonCamera_ = !thirdPersonCamera_;
-            if (localAvatar_.root) localAvatar_.root->setVisible(thirdPersonCamera_);
+            avatarPresenter_.setLocalVisible(thirdPersonCamera_);
+            weaponPresenter_.setVisible(!thirdPersonCamera_ && flowState_ == GameFlowState::Playing);
+            if (hud_) {
+                hud_->setCrosshairVisible(thirdPersonCamera_ && flowState_ == GameFlowState::Playing &&
+                                          !hud_->isMenuVisible() && !hud_->isHelpVisible());
+            }
             lastCombatHitText_ = thirdPersonCamera_ ? "CAMERA: 3a PESSOA [V]" : "CAMERA: 1a PESSOA [V]";
             lastCombatHitTimer_ = 2.5F;
             core::logInfo(thirdPersonCamera_ ? "Câmera alternada para 3ª pessoa." : "Câmera alternada para 1ª pessoa.");
@@ -1801,12 +1718,15 @@ public:
                 shakeX = std::sin(dynamicIdleTimer_ * 35.0F) * 0.05F * shakeFactor;
                 shakeY = std::cos(dynamicIdleTimer_ * 42.0F) * 0.05F * shakeFactor;
             }
-            ensureLocalAvatar();
-            if (localAvatar_.root) {
-                localAvatar_.root->setPosition(player.position.x, player.position.y, player.position.z);
-                localAvatar_.root->setOrientation(0.0F, player.yaw, 0.0F);
-                localAvatar_.root->setVisible(thirdPersonCamera_);
-            }
+            avatarPresenter_.updateLocal(
+                scene_,
+                config_.playerMeshFile,
+                player.position,
+                player.yaw,
+                thirdPersonCamera_,
+                flowState_ == GameFlowState::GameOverMenu || player.health <= 0.0F,
+                dt,
+                playerDeathTimer_);
             if (thirdPersonCamera_) {
                 FpsCameraController::updateThirdPerson(
                     *camera_,
@@ -1817,9 +1737,14 @@ public:
                     4.2F,
                     1.0F,
                     &map_.bounds.minimum,
-                    &map_.bounds.maximum);
+                    &map_.bounds.maximum,
+                    traversalBoxes_);
             } else {
                 FpsCameraController::update(*camera_, {player.position.x + shakeX, player.position.y, player.position.z}, eyeHeight + shakeY, player.pitch, player.yaw);
+            }
+            if (hud_) {
+                hud_->setCrosshairVisible(thirdPersonCamera_ && flowState_ == GameFlowState::Playing &&
+                                          !hud_->isMenuVisible() && !hud_->isHelpVisible());
             }
         }
         if (config_.onNetworkTick) {
@@ -2152,13 +2077,15 @@ public:
                         monster.currentYaw = steering.desiredYaw;
                     }
 
-                    // Disparo de magia da criatura ou golpe de proximidade
+                    // Disparo de magia da criatura ou golpe de proximidade usando o jogador mais próximo (host ou remoto).
                     monster.shootCooldown = std::max(0.0F, monster.shootCooldown - dt);
-                    const float distToPlayer = monster.currentPosition.distance(game_.player().position);
+                    const physics::Vector3 targetPlayerPos = nearestPlayerPosition(monster.currentPosition);
+                    const float distToPlayer = monster.currentPosition.distance(targetPlayerPos);
+                    monster.lastAiAction = (monster.hitReactionTimer > 0.0F) ? 3U : (distToPlayer <= 22.0F ? 1U : 0U);
 
-                    // Quando o jogador se aproxima, o monstro volta sua atenção diretamente para ele
+                    // Quando um jogador se aproxima, o monstro volta sua atenção diretamente para ele
                     if (distToPlayer <= 10.0F) {
-                        const physics::Vector3 toPlayer = game_.player().position - monster.currentPosition;
+                        const physics::Vector3 toPlayer = targetPlayerPos - monster.currentPosition;
                         if (toPlayer.x * toPlayer.x + toPlayer.z * toPlayer.z > 0.001F) {
                             monster.currentYaw = std::atan2(toPlayer.x, toPlayer.z);
                         }
@@ -2166,10 +2093,14 @@ public:
 
                     const float meleeRange = std::max(2.5F, monster.aiController->config().engageDistance + 0.3F);
                     if (distToPlayer <= meleeRange && monster.shootCooldown <= 0.0F) {
-                        applyPlayerDamage(14.0F, "Golpe de " + monster.name);
+                        monster.lastAiAction = 2U;
+                        if (monster.currentPosition.distance(game_.player().position) <= meleeRange) {
+                            applyPlayerDamage(14.0F, "Golpe de " + monster.name);
+                        }
                         monster.shootCooldown = 1.4F;
                     } else if (monster.aiController->canShoot(distToPlayer) && monster.shootCooldown <= 0.0F) {
-                        fireMonsterSpell(monster, game_.player().position);
+                        monster.lastAiAction = 2U;
+                        fireMonsterSpell(monster, targetPlayerPos);
                         monster.shootCooldown = monster.shootInterval;
                     }
 
@@ -2508,42 +2439,8 @@ protected:
     DayNightCycle dayNightCycle_{};
 
     GameFlowState flowState_{GameFlowState::MainMenu};
-    struct AvatarVisual {
-        renderer::ISceneNode* root{nullptr};
-        renderer::ISceneNode* bodyNode{nullptr};
-        renderer::ISceneNode* headNode{nullptr};
-    };
-
-    void ensureLocalAvatar() {
-        if (localAvatar_.root || !scene_) return;
-        scene_->createMaterial("NimboPlayerAvatarBody", {0.22F, 0.72F, 0.34F, 1.0F});
-        scene_->createMaterial("NimboPlayerAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F});
-        auto* rootParent = scene_->rootNode();
-        if (!rootParent) return;
-        localAvatar_.root = rootParent->createChildNode("LocalPlayer_Root");
-        if (!localAvatar_.root) return;
-        localAvatar_.bodyNode = localAvatar_.root->createChildNode("LocalPlayer_BodyNode");
-        localAvatar_.headNode = localAvatar_.root->createChildNode("LocalPlayer_HeadNode");
-        if (localAvatar_.bodyNode) {
-            if (auto* bodyObj = scene_->createCubeMesh("LocalPlayer_Body", "NimboPlayerAvatarBody", {0.22F, 0.72F, 0.34F, 1.0F})) {
-                localAvatar_.bodyNode->attachObject(bodyObj);
-            }
-            localAvatar_.bodyNode->setScale(0.58F, 1.15F, 0.36F);
-            localAvatar_.bodyNode->setPosition(0.0F, 0.72F, 0.0F);
-        }
-        if (localAvatar_.headNode) {
-            if (auto* headObj = scene_->createCubeMesh("LocalPlayer_Head", "NimboPlayerAvatarHead", {0.95F, 0.80F, 0.62F, 1.0F})) {
-                localAvatar_.headNode->attachObject(headObj);
-            }
-            localAvatar_.headNode->setScale(0.42F, 0.42F, 0.42F);
-            localAvatar_.headNode->setPosition(0.0F, 1.52F, 0.0F);
-        }
-        localAvatar_.root->setVisible(thirdPersonCamera_);
-    }
-
     bool thirdPersonCamera_{false};
-    AvatarVisual localAvatar_{};
-    std::unordered_map<std::uint32_t, AvatarVisual> remoteAvatars_{};
+    FpsAvatarPresenter avatarPresenter_{};
 
     physics::Vector3 playerSpawnPos_{0.0F, 1.5F, 0.0F};
     float playerSpawnYaw_{3.14159265F};

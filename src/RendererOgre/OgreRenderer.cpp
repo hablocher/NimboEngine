@@ -314,6 +314,33 @@ public:
         staminaBar_->setProgress(1.0F);
         staminaBar_->setComment("100% [PRONTO]");
 
+        // Retícula central simples (+) visível por padrão na visão de 3ª pessoa.
+        auto& overlayMgr = Ogre::OverlayManager::getSingleton();
+        crosshairOverlay_ = overlayMgr.getByName("NimboCrosshairOverlay");
+        if (!crosshairOverlay_) {
+            crosshairOverlay_ = overlayMgr.create("NimboCrosshairOverlay");
+            crosshairOverlay_->setZOrder(600);
+            auto* crossH = static_cast<Ogre::OverlayContainer*>(
+                overlayMgr.createOverlayElement("Panel", "NimboCrosshairH"));
+            crossH->setMetricsMode(Ogre::GMM_PIXELS);
+            crossH->setHorizontalAlignment(Ogre::GHA_CENTER);
+            crossH->setVerticalAlignment(Ogre::GVA_CENTER);
+            crossH->setPosition(-9.0F, -1.0F);
+            crossH->setDimensions(18.0F, 2.0F);
+            crossH->setMaterialName("BaseWhiteNoLighting");
+            auto* crossV = static_cast<Ogre::OverlayContainer*>(
+                overlayMgr.createOverlayElement("Panel", "NimboCrosshairV"));
+            crossV->setMetricsMode(Ogre::GMM_PIXELS);
+            crossV->setHorizontalAlignment(Ogre::GHA_CENTER);
+            crossV->setVerticalAlignment(Ogre::GVA_CENTER);
+            crossV->setPosition(-1.0F, -9.0F);
+            crossV->setDimensions(2.0F, 18.0F);
+            crossV->setMaterialName("BaseWhiteNoLighting");
+            crosshairOverlay_->add2D(crossH);
+            crosshairOverlay_->add2D(crossV);
+        }
+        crosshairOverlay_->hide();
+
         if (!helpText_.empty()) {
             helpBox_->setText(Ogre::String(helpText_));
         }
@@ -355,6 +382,7 @@ public:
         btnNewGame_ = nullptr;
         btnQuit_ = nullptr;
         staminaBar_ = nullptr;
+        crosshairOverlay_ = nullptr;
         initialized_ = false;
     }
 
@@ -699,6 +727,15 @@ public:
         }
     }
 
+    void setCrosshairVisible(bool visible) override {
+        if (!crosshairOverlay_) return;
+        if (visible) {
+            crosshairOverlay_->show();
+        } else {
+            crosshairOverlay_->hide();
+        }
+    }
+
     void showCursor() override {
         if (trayMgr_) {
             trayMgr_->showCursor();
@@ -730,6 +767,7 @@ private:
     OgreBites::Button* btnNewGame_{nullptr};
     OgreBites::Button* btnQuit_{nullptr};
     OgreBites::ProgressBar* staminaBar_{nullptr};
+    Ogre::Overlay* crosshairOverlay_{nullptr};
     std::string helpText_;
     std::string statusText_;
     bool mouseCaptured_{false};

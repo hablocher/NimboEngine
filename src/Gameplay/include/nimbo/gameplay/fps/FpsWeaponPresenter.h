@@ -10,6 +10,7 @@
 #include "nimbo/renderer/RendererTypes.h"
 
 #include <string>
+#include <vector>
 
 namespace nimbo::gameplay::fps {
 
@@ -76,6 +77,17 @@ private:
     renderer::ISceneNode* shotFlashNode_{nullptr};
     renderer::ISceneNode* hitscanTracerNode_{nullptr};
     renderer::ISceneNode* teleportTracerNode_{nullptr};
+
+    struct SpiralParticle {
+        renderer::ISceneNode* node{nullptr};
+        float angleOffset{0.0F};
+        float tOffset{0.0F};
+    };
+    std::vector<SpiralParticle> spiralParticles_{};
+    physics::Vector3 spiralStart_{};
+    physics::Vector3 spiralEnd_{};
+    float spiralTimer_{0.0F};
+    float spiralDuration_{0.35F};
 };
 
 } // namespace nimbo::gameplay::fps

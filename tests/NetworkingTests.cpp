@@ -139,6 +139,28 @@ void testarLobbyProtocol() {
     verificar(decodeRelayPacket(encodeRelayPacket(relay, 7), relayOut) &&
                   relayOut.senderPeerId == 2 && relayOut.targetPeerId == 3 && relayOut.data.size() == 3,
               "RelayPacket deve preservar remetente, destino e payload");
+
+    MonsterSnapshotPacket monster{1001, "monster_saci", 2.0F, 0.0F, -5.0F, 1.2F, 180.0F, 220.0F, true, 2};
+    MonsterSnapshotPacket monsterOut{};
+    verificar(decodeMonsterSnapshot(encodeMonsterSnapshot(monster, 8), monsterOut) &&
+                  monsterOut.monsterId == 1001 && monsterOut.type == "monster_saci" &&
+                  monsterOut.alive && monsterOut.action == 2 && std::fabs(monsterOut.health - 180.0F) < 1e-4F,
+              "MonsterSnapshot deve preservar estado e ação do NPC");
+
+    WeaponFirePacket fire{2, 1, 0.0F, 1.5F, 0.0F, 0.0F, 1.5F, -20.0F};
+    WeaponFirePacket fireOut{};
+    verificar(decodeWeaponFire(encodeWeaponFire(fire, 9), fireOut) &&
+                  fireOut.peerId == 2 && fireOut.weaponKind == 1 &&
+                  std::fabs(fireOut.endZ + 20.0F) < 1e-4F,
+              "WeaponFire deve preservar origem e destino do disparo");
+
+    MonsterSpellPacket spell{1.0F, 1.2F, 3.0F, 0.0F, 0.0F, -1.0F, 18.0F, 20.0F, 0.35F, 1.0F, 0.4F, 0.1F,
+                             "NimboPower_FogoPrimordial", "Curupira"};
+    MonsterSpellPacket spellOut{};
+    verificar(decodeMonsterSpell(encodeMonsterSpell(spell, 10), spellOut) &&
+                  spellOut.material == "NimboPower_FogoPrimordial" && spellOut.sourceName == "Curupira" &&
+                  std::fabs(spellOut.speed - 18.0F) < 1e-4F,
+              "MonsterSpell deve preservar origem, direção e material da magia");
 }
 
 void testarEnetUdpLocal() {
