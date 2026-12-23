@@ -356,6 +356,7 @@ public:
     /// Abre a tela de derrota sem permitir a continuação da partida.
     void openGameOverMenu() {
         flowState_ = GameFlowState::GameOverMenu;
+        thirdPersonCamera_ = true;
         inputBridge_.stopRumble();
         weaponPresenter_.setVisible(false);
         if (hud_) {
@@ -2098,28 +2099,62 @@ public:
             .neuralStatus = neuralIndicator,
             .timeStatus = config_.dayNightConfig.enabled ? dayNightCycle_.formatStatus() : "",
             .bossName = [&]() -> std::string {
+                const DynamicMonsterInstance* nearest = nullptr;
+                float bestDistSq = 1e18F;
                 for (const auto& m : dynamicMonsters_) {
-                    if (m.isBoss && m.alive) return m.name;
+                    if (!m.isBoss || !m.alive) continue;
+                    const float dSq = game_.player().position.distanceSquared(m.currentPosition);
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq;
+                        nearest = &m;
+                    }
                 }
-                return "";
+                if (!nearest) return "";
+                std::string label = nearest->name;
+                constexpr std::string_view kSuffix = "Chefe";
+                if (label.size() > kSuffix.size() && label.ends_with(kSuffix)) {
+                    label.resize(label.size() - kSuffix.size());
+                }
+                return label;
             }(),
             .bossHealth = [&]() -> float {
+                const DynamicMonsterInstance* nearest = nullptr;
+                float bestDistSq = 1e18F;
                 for (const auto& m : dynamicMonsters_) {
-                    if (m.isBoss && m.alive) return m.health;
+                    if (!m.isBoss || !m.alive) continue;
+                    const float dSq = game_.player().position.distanceSquared(m.currentPosition);
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq;
+                        nearest = &m;
+                    }
                 }
-                return 0.0F;
+                return nearest ? nearest->health : 0.0F;
             }(),
             .bossMaxHealth = [&]() -> float {
+                const DynamicMonsterInstance* nearest = nullptr;
+                float bestDistSq = 1e18F;
                 for (const auto& m : dynamicMonsters_) {
-                    if (m.isBoss && m.alive) return m.maxHealth;
+                    if (!m.isBoss || !m.alive) continue;
+                    const float dSq = game_.player().position.distanceSquared(m.currentPosition);
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq;
+                        nearest = &m;
+                    }
                 }
-                return 0.0F;
+                return nearest ? nearest->maxHealth : 0.0F;
             }(),
             .bossPhase = [&]() -> int {
+                const DynamicMonsterInstance* nearest = nullptr;
+                float bestDistSq = 1e18F;
                 for (const auto& m : dynamicMonsters_) {
-                    if (m.isBoss && m.alive) return m.bossPhase;
+                    if (!m.isBoss || !m.alive) continue;
+                    const float dSq = game_.player().position.distanceSquared(m.currentPosition);
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq;
+                        nearest = &m;
+                    }
                 }
-                return 1;
+                return nearest ? nearest->bossPhase : 1;
             }(),
             .extraStatus = config_.onExtraHudStatus ? config_.onExtraHudStatus() : std::string{}
         };

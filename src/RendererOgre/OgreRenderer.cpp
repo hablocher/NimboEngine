@@ -306,7 +306,7 @@ public:
         // Cria os widgets em TL_NONE para não manter molduras de tray persistentes indesejadas
         statusBox_ = trayMgr_->createTextBox(OgreBites::TL_NONE, "NimboStatus", "TELEMETRIA [SEGURE ALT: MOUSE LIVRE]", 440.0F, 220.0F);
         helpBox_ = trayMgr_->createTextBox(OgreBites::TL_NONE, "NimboHelp", "GUIA E CONTROLES (F1)", 680.0F, 460.0F);
-        menuBox_ = trayMgr_->createTextBox(OgreBites::TL_NONE, "NimboMenuBox", "MENU PRINCIPAL", 580.0F, 230.0F);
+        menuBox_ = trayMgr_->createTextBox(OgreBites::TL_NONE, "NimboMenuBox", "MENU PRINCIPAL", 620.0F, 320.0F);
         btnResume_ = trayMgr_->createButton(OgreBites::TL_NONE, "NimboBtnResume", "CONTINUAR [1] (ESC)", 320.0F);
         btnNewGame_ = trayMgr_->createButton(OgreBites::TL_NONE, "NimboBtnNewGame", "NOVO JOGO [1]", 320.0F);
         btnQuit_ = trayMgr_->createButton(OgreBites::TL_NONE, "NimboBtnQuit", "SAIR [2] (Q)", 320.0F);

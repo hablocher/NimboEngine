@@ -184,20 +184,20 @@ private:
             addPart("Hair", "NimboPlayerAvatarHair", {0.10F, 0.08F, 0.06F, 1.0F}, 0.0F, 1.72F, -0.02F, 0.39F, 0.16F, 0.38F);
             addPart("EyeL", "NimboPlayerAvatarEyes", {0.06F, 0.08F, 0.10F, 1.0F}, -0.09F, 1.61F, 0.17F, 0.06F, 0.05F, 0.04F);
             addPart("EyeR", "NimboPlayerAvatarEyes", {0.06F, 0.08F, 0.10F, 1.0F}, 0.09F, 1.61F, 0.17F, 0.06F, 0.05F, 0.04F);
-            addPart("ShoulderL", bodyMaterial, bodyColor, -0.34F, 1.29F, 0.0F, 0.18F, 0.18F, 0.22F);
-            addPart("ArmL", bodyMaterial, bodyColor, -0.36F, 1.02F, 0.0F, 0.15F, 0.44F, 0.16F);
-            addPart("HandL", "NimboPlayerAvatarHead", {0.90F, 0.72F, 0.54F, 1.0F}, -0.36F, 0.77F, 0.02F, 0.13F, 0.13F, 0.13F);
-            addPart("ShoulderR", bodyMaterial, bodyColor, 0.34F, 1.29F, 0.0F, 0.18F, 0.18F, 0.22F);
-            addPart("LegL", "NimboPlayerAvatarLeather", {0.26F, 0.16F, 0.09F, 1.0F}, -0.14F, 0.45F, 0.0F, 0.19F, 0.62F, 0.20F);
-            addPart("LegR", "NimboPlayerAvatarLeather", {0.26F, 0.16F, 0.09F, 1.0F}, 0.14F, 0.45F, 0.0F, 0.19F, 0.62F, 0.20F);
-            addPart("BootL", "NimboPlayerAvatarHair", {0.10F, 0.08F, 0.06F, 1.0F}, -0.14F, 0.09F, 0.04F, 0.20F, 0.18F, 0.29F);
-            addPart("BootR", "NimboPlayerAvatarHair", {0.10F, 0.08F, 0.06F, 1.0F}, 0.14F, 0.09F, 0.04F, 0.20F, 0.18F, 0.29F);
+            addPart("ShoulderL", bodyMaterial, bodyColor, 0.34F, 1.29F, 0.0F, 0.18F, 0.18F, 0.22F);
+            addPart("ArmL", bodyMaterial, bodyColor, 0.36F, 1.02F, 0.0F, 0.15F, 0.44F, 0.16F);
+            addPart("HandL", "NimboPlayerAvatarHead", {0.90F, 0.72F, 0.54F, 1.0F}, 0.36F, 0.77F, 0.02F, 0.13F, 0.13F, 0.13F);
+            addPart("ShoulderR", bodyMaterial, bodyColor, -0.34F, 1.29F, 0.0F, 0.18F, 0.18F, 0.22F);
+            addPart("LegL", "NimboPlayerAvatarLeather", {0.26F, 0.16F, 0.09F, 1.0F}, 0.14F, 0.45F, 0.0F, 0.19F, 0.62F, 0.20F);
+            addPart("LegR", "NimboPlayerAvatarLeather", {0.26F, 0.16F, 0.09F, 1.0F}, -0.14F, 0.45F, 0.0F, 0.19F, 0.62F, 0.20F);
+            addPart("BootL", "NimboPlayerAvatarHair", {0.10F, 0.08F, 0.06F, 1.0F}, 0.14F, 0.09F, 0.04F, 0.20F, 0.18F, 0.29F);
+            addPart("BootR", "NimboPlayerAvatarHair", {0.10F, 0.08F, 0.06F, 1.0F}, -0.14F, 0.09F, 0.04F, 0.20F, 0.18F, 0.29F);
         }
 
-        // Braço direito + mão + galho místico preso diretamente na mão direita.
+        // Braço direito + mão + galho místico preso na mão direita real (-X em avatar olhando para +Z).
         visual.rightArmNode = visual.root->createChildNode(prefix + "_RightArm");
         if (visual.rightArmNode) {
-            visual.rightArmNode->setPosition(0.36F, 1.12F, 0.16F);
+            visual.rightArmNode->setPosition(-0.36F, 1.12F, 0.16F);
             if (!visual.riggedObject) {
                 if (auto* armMeshNode = visual.rightArmNode->createChildNode(prefix + "_ArmRMeshNode")) {
                     if (auto* armObj = scene->createCubeMesh(prefix + "_ArmMesh", bodyMaterial, bodyColor)) {
