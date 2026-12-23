@@ -4,12 +4,27 @@
 # Os testes são quebrados em arquivos menores por assunto/funcionalidade para
 # permitir compilação e execução inteligente apenas dos testes impactados.
 
+# Copia o runtime da NimboEngine uma única vez para o diretório dos testes,
+# evitando disputa de escrita paralela entre alvos no MSBuild.
+if(CMAKE_CONFIGURATION_TYPES)
+    set(NIMBO_TEST_RUNTIME_DIR "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+else()
+    set(NIMBO_TEST_RUNTIME_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+add_custom_target(NimboCopyTestRuntime ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${NIMBO_TEST_RUNTIME_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "$<TARGET_FILE_DIR:Nimbo::Engine>"
+        "${NIMBO_TEST_RUNTIME_DIR}"
+    DEPENDS Nimbo::Engine
+    COMMENT "Copiando runtime da NimboEngine para ${NIMBO_TEST_RUNTIME_DIR}")
+
 # 1. Core & Platform
 add_executable(NimboCorePlatformTests
     CorePlatformTests.cpp)
 target_link_libraries(NimboCorePlatformTests PRIVATE Nimbo::Engine miniz)
 target_compile_features(NimboCorePlatformTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboCorePlatformTests)
+add_dependencies(NimboCorePlatformTests NimboCopyTestRuntime)
 add_test(NAME NimboCorePlatformTests COMMAND NimboCorePlatformTests)
 set_tests_properties(NimboCorePlatformTests PROPERTIES
     LABELS "Core;Platform"
@@ -20,7 +35,7 @@ add_executable(NimboArchitectureTests
     ArchitectureTests.cpp)
 target_link_libraries(NimboArchitectureTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboArchitectureTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboArchitectureTests)
+add_dependencies(NimboArchitectureTests NimboCopyTestRuntime)
 add_test(NAME NimboArchitectureTests COMMAND NimboArchitectureTests)
 set_tests_properties(NimboArchitectureTests PROPERTIES
     LABELS "Architecture"
@@ -29,7 +44,7 @@ set_tests_properties(NimboArchitectureTests PROPERTIES
 add_executable(NimboScriptingTests ScriptingTests.cpp)
 target_link_libraries(NimboScriptingTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboScriptingTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboScriptingTests)
+add_dependencies(NimboScriptingTests NimboCopyTestRuntime)
 add_test(NAME NimboScriptingTests COMMAND NimboScriptingTests)
 set_tests_properties(NimboScriptingTests PROPERTIES LABELS "Scripting;Lua"
     PASS_REGULAR_EXPRESSION "NimboScriptingTests: OK")
@@ -37,10 +52,18 @@ set_tests_properties(NimboScriptingTests PROPERTIES LABELS "Scripting;Lua"
 add_executable(NimboMapTriggerTests MapTriggerTests.cpp)
 target_link_libraries(NimboMapTriggerTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboMapTriggerTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboMapTriggerTests)
+add_dependencies(NimboMapTriggerTests NimboCopyTestRuntime)
 add_test(NAME NimboMapTriggerTests COMMAND NimboMapTriggerTests)
 set_tests_properties(NimboMapTriggerTests PROPERTIES LABELS "Gameplay;World;Scripting"
     PASS_REGULAR_EXPRESSION "NimboMapTriggerTests: OK")
+
+add_executable(NimboNetworkingTests NetworkingTests.cpp)
+target_link_libraries(NimboNetworkingTests PRIVATE Nimbo::Engine)
+target_compile_features(NimboNetworkingTests PRIVATE cxx_std_20)
+add_dependencies(NimboNetworkingTests NimboCopyTestRuntime)
+add_test(NAME NimboNetworkingTests COMMAND NimboNetworkingTests)
+set_tests_properties(NimboNetworkingTests PROPERTIES LABELS "Networking"
+    PASS_REGULAR_EXPRESSION "NimboNetworkingTests: OK")
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
@@ -55,7 +78,7 @@ if(NIMBO_USE_OGRE)
         "${CMAKE_SOURCE_DIR}/src/RendererOgre" ${OGRE_INCLUDE_DIRS})
     target_link_libraries(NimboRendererAnimationTests PRIVATE Nimbo::Engine OgreMain)
     target_compile_features(NimboRendererAnimationTests PRIVATE cxx_std_20)
-    nimbo_copy_engine_runtime(NimboRendererAnimationTests)
+    add_dependencies(NimboRendererAnimationTests NimboCopyTestRuntime)
     add_test(NAME NimboRendererAnimationTests COMMAND NimboRendererAnimationTests)
     set_tests_properties(NimboRendererAnimationTests PROPERTIES
         LABELS "Renderer;Animation"
@@ -67,7 +90,7 @@ add_executable(NimboGameplayLocomotionTests
     gameplay/GameplayLocomotionTests.cpp)
 target_link_libraries(NimboGameplayLocomotionTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboGameplayLocomotionTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboGameplayLocomotionTests)
+add_dependencies(NimboGameplayLocomotionTests NimboCopyTestRuntime)
 add_test(NAME NimboGameplayLocomotionTests COMMAND NimboGameplayLocomotionTests)
 set_tests_properties(NimboGameplayLocomotionTests PROPERTIES
     LABELS "Gameplay;Locomotion"
@@ -78,7 +101,7 @@ add_executable(NimboGameplayCombatAndDestructionTests
     gameplay/GameplayCombatAndDestructionTests.cpp)
 target_link_libraries(NimboGameplayCombatAndDestructionTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboGameplayCombatAndDestructionTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboGameplayCombatAndDestructionTests)
+add_dependencies(NimboGameplayCombatAndDestructionTests NimboCopyTestRuntime)
 add_test(NAME NimboGameplayCombatAndDestructionTests COMMAND NimboGameplayCombatAndDestructionTests)
 set_tests_properties(NimboGameplayCombatAndDestructionTests PROPERTIES
     LABELS "Gameplay;Combat;Destruction"
@@ -89,7 +112,7 @@ add_executable(NimboGameplayHudAndCycleTests
     gameplay/GameplayHudAndCycleTests.cpp)
 target_link_libraries(NimboGameplayHudAndCycleTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboGameplayHudAndCycleTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboGameplayHudAndCycleTests)
+add_dependencies(NimboGameplayHudAndCycleTests NimboCopyTestRuntime)
 add_test(NAME NimboGameplayHudAndCycleTests COMMAND NimboGameplayHudAndCycleTests)
 set_tests_properties(NimboGameplayHudAndCycleTests PROPERTIES
     LABELS "Gameplay;Hud;DayNight;Persistence"
@@ -100,7 +123,7 @@ add_executable(NimboWorldTests
     WorldTests.cpp)
 target_link_libraries(NimboWorldTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboWorldTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboWorldTests)
+add_dependencies(NimboWorldTests NimboCopyTestRuntime)
 add_test(NAME NimboWorldTests COMMAND NimboWorldTests)
 set_tests_properties(NimboWorldTests PROPERTIES
     LABELS "World"
@@ -111,7 +134,7 @@ add_executable(NimboInputTests
     InputTests.cpp)
 target_link_libraries(NimboInputTests PRIVATE Nimbo::Engine SDL2::SDL2-static)
 target_compile_features(NimboInputTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboInputTests)
+add_dependencies(NimboInputTests NimboCopyTestRuntime)
 add_test(NAME NimboInputTests COMMAND NimboInputTests)
 set_tests_properties(NimboInputTests PROPERTIES
     LABELS "Input"
@@ -122,7 +145,7 @@ add_executable(NimboAiPerceptionAndRngTests
     ai/AiPerceptionAndRngTests.cpp)
 target_link_libraries(NimboAiPerceptionAndRngTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboAiPerceptionAndRngTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboAiPerceptionAndRngTests)
+add_dependencies(NimboAiPerceptionAndRngTests NimboCopyTestRuntime)
 add_test(NAME NimboAiPerceptionAndRngTests COMMAND NimboAiPerceptionAndRngTests)
 set_tests_properties(NimboAiPerceptionAndRngTests PROPERTIES
     LABELS "AI;Perception"
@@ -133,7 +156,7 @@ add_executable(NimboAiSteeringAndTacticalTests
     ai/AiSteeringAndTacticalTests.cpp)
 target_link_libraries(NimboAiSteeringAndTacticalTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboAiSteeringAndTacticalTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboAiSteeringAndTacticalTests)
+add_dependencies(NimboAiSteeringAndTacticalTests NimboCopyTestRuntime)
 add_test(NAME NimboAiSteeringAndTacticalTests COMMAND NimboAiSteeringAndTacticalTests)
 set_tests_properties(NimboAiSteeringAndTacticalTests PROPERTIES
     LABELS "AI;Steering;Tactical"
@@ -144,7 +167,7 @@ add_executable(NimboAiBehaviorTreeTests
     ai/AiBehaviorTreeTests.cpp)
 target_link_libraries(NimboAiBehaviorTreeTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboAiBehaviorTreeTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboAiBehaviorTreeTests)
+add_dependencies(NimboAiBehaviorTreeTests NimboCopyTestRuntime)
 add_test(NAME NimboAiBehaviorTreeTests COMMAND NimboAiBehaviorTreeTests)
 set_tests_properties(NimboAiBehaviorTreeTests PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -156,7 +179,7 @@ add_executable(NimboAiNeuralTests
     ai/AiNeuralTests.cpp)
 target_link_libraries(NimboAiNeuralTests PRIVATE Nimbo::Engine)
 target_compile_features(NimboAiNeuralTests PRIVATE cxx_std_20)
-nimbo_copy_engine_runtime(NimboAiNeuralTests)
+add_dependencies(NimboAiNeuralTests NimboCopyTestRuntime)
 add_test(NAME NimboAiNeuralTests COMMAND NimboAiNeuralTests)
 set_tests_properties(NimboAiNeuralTests PROPERTIES
     LABELS "AI;Neural"

@@ -50,7 +50,11 @@ void FpsHudPresenter::update(renderer::IHud& hud, const FpsHudState& state) {
         state.bossPhase
     };
 
-    hud.setStatusText(FpsTelemetry::format(teleData));
+    std::string statusText = FpsTelemetry::format(teleData);
+    if (!state.extraStatus.empty()) {
+        statusText += "\n" + state.extraStatus;
+    }
+    hud.setStatusText(statusText);
     hud.setStaminaIndicator(
         state.playerStamina,
         state.playerMaxStamina,

@@ -21,8 +21,12 @@ public:
     /// Executa o loop Ogre e encaminha callbacks de cena, quadro e entrada.
     int run(IGameApp& app, IInputListener* inputListener = nullptr) override;
 
+    /// Define os parâmetros opcionais de apresentação retrô aplicados pelo backend Ogre.
+    void setRetroPresentation(const RetroPresentationConfig& config) override;
+
 private:
     std::string applicationName_;
+    RetroPresentationConfig retroConfig_{};
 };
 
 } // namespace nimbo::renderer

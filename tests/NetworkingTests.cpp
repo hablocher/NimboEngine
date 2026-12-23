@@ -1,0 +1,100 @@
+#include "nimbo/networking/DestructionReplication.h"
+#include "nimbo/networking/LoopbackNetworkSession.h"
+#include "nimbo/networking/Protocol.h"
+
+#include <cmath>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+void verificar(bool condicao, const char* mensagem) {
+    if (!condicao) throw std::runtime_error(mensagem);
+}
+
+void testarProtocoloBinario() {
+    using namespace nimbo::networking;
+
+    WelcomePacket welcome{2, 30, "NimboServer Teste"};
+    WelcomePacket welcomeOut{};
+    const auto bytesWelcome = encodeWelcome(welcome, 1);
+    verificar(decodeWelcome(bytesWelcome, welcomeOut), "Welcome deve decodificar corretamente");
+    verificar(welcomeOut.assignedPeerId == 2 && welcomeOut.tickRateHz == 30 &&
+                  welcomeOut.serverName == "NimboServer Teste",
+              "Campos de Welcome devem ser preservados");
+
+    PlayerInputPacket input{42, 1.0F, -0.5F, 1.25F, -0.2F, 0x03};
+    PlayerInputPacket inputOut{};
+    const auto bytesInput = encodePlayerInput(input, 2);
+    verificar(decodePlayerInput(bytesInput, inputOut), "PlayerInput deve decodificar corretamente");
+    verificar(inputOut.tick == 42 && std::fabs(inputOut.moveForward - 1.0F) < 1e-5F && inputOut.flags == 0x03,
+              "Campos de PlayerInput devem ser preservados");
+
+    PlayerSnapshotPacket snap{42, 2, 3.0F, 1.5F, -4.0F, 0.75F, 0.0F, 95.0F};
+    PlayerSnapshotPacket snapOut{};
+    const auto bytesSnap = encodePlayerSnapshot(snap, 3);
+    verificar(decodePlayerSnapshot(bytesSnap, snapOut), "PlayerSnapshot deve decodificar corretamente");
+    verificar(snapOut.peerId == 2 && std::fabs(snapOut.z + 4.0F) < 1e-5F && std::fabs(snapOut.health - 95.0F) < 1e-5F,
+              "Campos de PlayerSnapshot devem ser preservados");
+
+    auto corrompido = bytesInput;
+    corrompido[0] ^= 0xFF;
+    verificar(!decodePlayerInput(corrompido, inputOut), "Cabeçalho inválido deve ser rejeitado");
+
+    std::string aviso;
+    verificar(decodeServerNotice(encodeServerNotice("Servidor pronto!", 4), aviso) && aviso == "Servidor pronto!",
+              "ServerNotice deve preservar texto UTF-8");
+}
+
+void testarLoopback() {
+    using namespace nimbo::networking;
+
+    auto hub = std::make_shared<LoopbackNetworkHub>();
+    LoopbackNetworkSession host(hub, "loopback://sala1");
+    LoopbackNetworkSession clienteA(hub, "loopback://sala1");
+    LoopbackNetworkSession clienteB(hub, "loopback://sala1");
+
+    verificar(host.host({"Sala Teste", 2, 7777}), "Host deve iniciar sessão");
+    verificar(host.isHost() && host.localPeerId() == kHostPeerId, "Host deve receber PeerId 1");
+    verificar(clienteA.connect("loopback://sala1"), "Primeiro cliente deve conectar");
+    verificar(!clienteB.connect("loopback://sala1"), "Segundo cliente deve ser bloqueado quando a sala estiver cheia");
+
+    const auto eventosHost = host.poll();
+    verificar(eventosHost.size() == 1 && eventosHost[0].kind == NetworkEventKind::Connected &&
+                  eventosHost[0].peerId == clienteA.localPeerId(),
+              "Host deve receber evento de conexão do cliente");
+
+    const auto payload = encodeServerNotice("Bem-vindo!", 1);
+    verificar(host.send(clienteA.localPeerId(), NetworkChannel::ReliableEvents, payload, true),
+              "Host deve enviar mensagem ao cliente");
+    const auto eventosCliente = clienteA.poll();
+    verificar(eventosCliente.size() == 2 && eventosCliente[0].kind == NetworkEventKind::Connected &&
+                  eventosCliente[1].kind == NetworkEventKind::Message,
+              "Cliente deve receber conexão e mensagem");
+
+    std::string texto;
+    verificar(decodeServerNotice(eventosCliente[1].payload, texto) && texto == "Bem-vindo!",
+              "Payload recebido deve corresponder ao enviado");
+
+    host.disconnect();
+    const auto aposQueda = clienteA.poll();
+    verificar(!clienteA.isConnected() && aposQueda.size() == 1 &&
+                  aposQueda[0].kind == NetworkEventKind::Disconnected,
+              "Cliente deve ser desconectado ao encerrar o host");
+}
+
+} // namespace
+
+int main() {
+    try {
+        testarProtocoloBinario();
+        testarLoopback();
+        std::cout << "NimboNetworkingTests: OK\n";
+        return 0;
+    } catch (const std::exception& erro) {
+        std::cerr << erro.what() << '\n';
+        return 1;
+    }
+}

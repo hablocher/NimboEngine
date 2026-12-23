@@ -2,6 +2,7 @@
 
 #include "nimbo/renderer/IGameApp.h"
 #include "nimbo/renderer/IInputListener.h"
+#include "nimbo/renderer/RetroPresentationConfig.h"
 
 namespace nimbo::renderer {
 
@@ -16,6 +17,9 @@ public:
 
     /// Executa a aplicação até o encerramento e retorna o código de saída do processo.
     virtual int run(IGameApp& app, IInputListener* inputListener = nullptr) = 0;
+
+    /// Configura apresentação retrô opcional (downscaling, dithering e scanlines).
+    virtual void setRetroPresentation(const RetroPresentationConfig&) {}
 };
 
 } // namespace nimbo::renderer

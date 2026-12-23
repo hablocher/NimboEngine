@@ -199,6 +199,12 @@ struct FpsAppEnvironmentConfig {
     std::function<void(DynamicMonsterInstance&, float, FpsAppBase&)> onBossEvaluateSpecial{};
     /// Executa o especial após a telegrafia.
     std::function<void(DynamicMonsterInstance&, const physics::Vector3&, FpsAppBase&)> onBossSpecialAttack{};
+    /// Callback opcional para teclas extras tratadas pelo jogo durante a partida (ex.: armas 3/4).
+    std::function<bool(int, FpsAppBase&)> onExtraKeyPressed{};
+    /// Callback opcional que informa o nome da arma ativa para o HUD.
+    std::function<std::string()> onActiveWeaponName{};
+    /// Callback opcional que acrescenta uma linha de status/missão ao HUD.
+    std::function<std::string()> onExtraHudStatus{};
     DayNightConfig dayNightConfig{};
     std::string defaultSkyMaterial{};
     bool enableShadows{true};
@@ -965,6 +971,8 @@ public:
 
     [[nodiscard]] const world::MapDefinition& map() const noexcept { return map_; }
     [[nodiscard]] const FpsGame& game() const noexcept { return game_; }
+    /// Seleciona a arma ativa na simulação FPS (usado por callbacks de teclado do jogo).
+    void selectWeapon(WeaponKind weapon) { game_.setWeapon(weapon); }
 
     /// Alterna o chefe para fase 2 ao atingir metade da vida e anuncia a mudança.
     /// Avalia a transição de fase e o anúncio de fúria do chefe.
@@ -1481,6 +1489,10 @@ public:
 
         if (event.key == renderer::Key::LeftAlt || event.key == renderer::Key::RightAlt || event.key == renderer::Key::Alt) {
             if (hud_) hud_->setAltCursorMode(true);
+            return true;
+        }
+
+        if (config_.onExtraKeyPressed && config_.onExtraKeyPressed(event.key, *this)) {
             return true;
         }
 
@@ -2220,7 +2232,9 @@ public:
             .totalDamageTaken = totalDamageTaken_,
             .ammoText = "INF",
             .primaryTargetStatus = targetStatus,
-            .activeWeaponName = projectileWeapon ? config_.projectileWeaponName : config_.hitscanWeaponName,
+            .activeWeaponName = (config_.onActiveWeaponName && !config_.onActiveWeaponName().empty())
+                ? config_.onActiveWeaponName()
+                : (projectileWeapon ? config_.projectileWeaponName : config_.hitscanWeaponName),
             .bodyFollowsView = player.bodyFollowsView,
             .jumpStrengthName = std::string(jumpStrengthName(player.jumpStrength)),
             .invertMouseX = inputBridge_.invertMouseX(),
@@ -2257,7 +2271,8 @@ public:
                     if (m.isBoss && m.alive) return m.bossPhase;
                 }
                 return 1;
-            }()
+            }(),
+            .extraStatus = config_.onExtraHudStatus ? config_.onExtraHudStatus() : std::string{}
         };
 
         FpsHudPresenter::update(*hud_, hudState);

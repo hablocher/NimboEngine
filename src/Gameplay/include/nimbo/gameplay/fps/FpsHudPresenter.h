@@ -45,6 +45,7 @@ struct FpsHudState {
     float bossHealth{0.0F};
     float bossMaxHealth{0.0F};
     int bossPhase{1};
+    std::string extraStatus{}; ///< Linha opcional de objetivo/missão fornecida pelo jogo.
 };
 
 /// Apresentador agnóstico de HUD para telemetria em tempo real.

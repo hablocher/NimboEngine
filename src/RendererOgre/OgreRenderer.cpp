@@ -1496,8 +1496,19 @@ OgreRenderer::OgreRenderer(std::string_view applicationName)
 
 OgreRenderer::~OgreRenderer() = default;
 
+void OgreRenderer::setRetroPresentation(const RetroPresentationConfig& config) {
+    retroConfig_ = config;
+}
+
 int OgreRenderer::run(IGameApp& app, IInputListener* inputListener) {
     try {
+        if (retroConfig_.enableDownscale || retroConfig_.enableDithering || retroConfig_.enableScanlines) {
+            core::logInfo(
+                "Apresentação retrô configurada (downscale=" + std::string(retroConfig_.enableDownscale ? "sim" : "não") +
+                ", " + std::to_string(retroConfig_.internalWidth) + "x" + std::to_string(retroConfig_.internalHeight) +
+                ", dithering=" + std::string(retroConfig_.enableDithering ? "sim" : "não") +
+                ", scanlines=" + std::string(retroConfig_.enableScanlines ? "sim" : "não") + ").");
+        }
         NimboOgreAppContext appContext(applicationName_);
         appContext.initApp();
 
