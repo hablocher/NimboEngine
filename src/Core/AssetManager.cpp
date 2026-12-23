@@ -22,8 +22,11 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace nimbo::core {
 
@@ -56,58 +59,94 @@ std::string normalizeZipSubpath(std::string_view subpath) {
     return "";
 }
 
-bool zipContainsFile(const std::filesystem::path& zipPath, const std::string& subpath) {
-    mz_zip_archive zip{};
+struct CachedZipArchive {
+    mz_zip_archive archive{};
+    bool valid{false};
+
+    explicit CachedZipArchive(const std::string& zipStr) {
+        valid = mz_zip_reader_init_file(&archive, zipStr.c_str(), 0) != 0;
+    }
+
+    ~CachedZipArchive() {
+        if (valid) {
+            mz_zip_reader_end(&archive);
+        }
+    }
+};
+
+std::mutex gZipCacheMutex;
+std::unordered_map<std::string, std::shared_ptr<CachedZipArchive>> gZipCache;
+
+std::shared_ptr<CachedZipArchive> acquireZipArchive(const std::filesystem::path& zipPath) {
     const std::string zipStr = zipPath.string();
-    if (!mz_zip_reader_init_file(&zip, zipStr.c_str(), 0)) {
+    const std::lock_guard lock(gZipCacheMutex);
+    auto it = gZipCache.find(zipStr);
+    if (it != gZipCache.end() && it->second && it->second->valid) {
+        return it->second;
+    }
+    auto opened = std::make_shared<CachedZipArchive>(zipStr);
+    if (!opened->valid) {
+        return nullptr;
+    }
+    gZipCache[zipStr] = opened;
+    return opened;
+}
+
+void evictZipArchive(const std::filesystem::path& zipPath) {
+    const std::string zipStr = zipPath.string();
+    const std::lock_guard lock(gZipCacheMutex);
+    gZipCache.erase(zipStr);
+}
+
+bool zipContainsFile(const std::filesystem::path& zipPath, const std::string& subpath) {
+    const auto zip = acquireZipArchive(zipPath);
+    if (!zip) {
         return false;
     }
+    const std::lock_guard lock(gZipCacheMutex);
     const std::string normalized = normalizeZipSubpath(subpath);
-    const int index = mz_zip_reader_locate_file(&zip, normalized.c_str(), nullptr, 0);
+    const int index = mz_zip_reader_locate_file(&zip->archive, normalized.c_str(), nullptr, 0);
     bool exists = false;
     if (index >= 0) {
-        exists = !mz_zip_reader_is_file_a_directory(&zip, static_cast<mz_uint>(index));
+        exists = !mz_zip_reader_is_file_a_directory(&zip->archive, static_cast<mz_uint>(index));
     }
-    mz_zip_reader_end(&zip);
     return exists;
 }
 
 std::vector<uint8_t> zipExtractBinary(const std::filesystem::path& zipPath, const std::string& subpath) {
-    mz_zip_archive zip{};
     const std::string zipStr = zipPath.string();
-    if (!mz_zip_reader_init_file(&zip, zipStr.c_str(), 0)) {
+    const auto zip = acquireZipArchive(zipPath);
+    if (!zip) {
         throw std::runtime_error("AssetManager: falha ao abrir arquivo zip: " + zipStr);
     }
+    const std::lock_guard lock(gZipCacheMutex);
     const std::string normalized = normalizeZipSubpath(subpath);
-    const int index = mz_zip_reader_locate_file(&zip, normalized.c_str(), nullptr, 0);
-    if (index < 0 || mz_zip_reader_is_file_a_directory(&zip, static_cast<mz_uint>(index))) {
-        mz_zip_reader_end(&zip);
+    const int index = mz_zip_reader_locate_file(&zip->archive, normalized.c_str(), nullptr, 0);
+    if (index < 0 || mz_zip_reader_is_file_a_directory(&zip->archive, static_cast<mz_uint>(index))) {
         throw std::runtime_error("AssetManager: arquivo não encontrado dentro do pacote zip " + zipStr + ": " + normalized);
     }
     size_t uncompSize = 0;
-    void* p = mz_zip_reader_extract_to_heap(&zip, static_cast<mz_uint>(index), &uncompSize, 0);
+    void* p = mz_zip_reader_extract_to_heap(&zip->archive, static_cast<mz_uint>(index), &uncompSize, 0);
     if (!p) {
-        mz_zip_reader_end(&zip);
         throw std::runtime_error("AssetManager: falha ao descompactar arquivo dentro do pacote zip " + zipStr + ": " + normalized);
     }
     std::vector<uint8_t> result(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + uncompSize);
     mz_free(p);
-    mz_zip_reader_end(&zip);
     return result;
 }
 
 std::vector<std::string> zipListFiles(const std::filesystem::path& zipPath, const std::string& prefix) {
     std::vector<std::string> files;
-    mz_zip_archive zip{};
-    const std::string zipStr = zipPath.string();
-    if (!mz_zip_reader_init_file(&zip, zipStr.c_str(), 0)) {
+    const auto zip = acquireZipArchive(zipPath);
+    if (!zip) {
         return files;
     }
+    const std::lock_guard lock(gZipCacheMutex);
     const std::string normPrefix = normalizeZipSubpath(prefix);
-    const mz_uint numFiles = mz_zip_reader_get_num_files(&zip);
+    const mz_uint numFiles = mz_zip_reader_get_num_files(&zip->archive);
     for (mz_uint i = 0; i < numFiles; ++i) {
         mz_zip_archive_file_stat stat{};
-        if (mz_zip_reader_file_stat(&zip, i, &stat)) {
+        if (mz_zip_reader_file_stat(&zip->archive, i, &stat)) {
             if (!stat.m_is_directory) {
                 std::string filename = stat.m_filename;
                 if (normPrefix.empty() || filename.rfind(normPrefix, 0) == 0) {
@@ -116,7 +155,6 @@ std::vector<std::string> zipListFiles(const std::filesystem::path& zipPath, cons
             }
         }
     }
-    mz_zip_reader_end(&zip);
     return files;
 }
 
@@ -138,6 +176,11 @@ void AssetManager::mount(std::string_view scheme, const std::filesystem::path& p
 }
 
 void AssetManager::unmount(std::string_view scheme) {
+    for (const auto& m : mounts_) {
+        if (m.scheme == scheme && m.isZip) {
+            evictZipArchive(m.physicalPath);
+        }
+    }
     mounts_.erase(
         std::remove_if(
             mounts_.begin(),

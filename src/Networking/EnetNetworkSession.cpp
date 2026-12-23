@@ -154,6 +154,10 @@ public:
 
     void disconnect() override {
         if (host_) {
+            if (dirtyFlush_) {
+                enet_host_flush(host_);
+                dirtyFlush_ = false;
+            }
             if (!isHost_ && serverPeer_) {
                 enet_peer_disconnect(serverPeer_, 0);
                 ENetEvent event{};
@@ -195,7 +199,8 @@ public:
             enet_packet_destroy(packet);
             return false;
         }
-        enet_host_flush(host_);
+        // Acumula pacotes para flush único no próximo poll() do tick.
+        dirtyFlush_ = true;
         return true;
     }
 
@@ -207,12 +212,17 @@ public:
         ENetPacket* packet = enet_packet_create(payload.data(), payload.size(), flags);
         if (!packet) return;
         enet_host_broadcast(host_, static_cast<enet_uint8>(channel), packet);
-        enet_host_flush(host_);
+        dirtyFlush_ = true;
     }
 
     std::vector<NetworkEvent> poll() override {
         std::vector<NetworkEvent> out;
         if (!host_) return out;
+
+        if (dirtyFlush_) {
+            enet_host_flush(host_);
+            dirtyFlush_ = false;
+        }
 
         ENetEvent event{};
         while (enet_host_service(host_, &event, 0) > 0) {
@@ -269,6 +279,7 @@ private:
     bool initialized_{false};
     bool isHost_{false};
     bool connected_{false};
+    bool dirtyFlush_{false};
     PeerId localPeerId_{kInvalidPeerId};
     PeerId nextPeerId_{kHostPeerId + 1};
     ENetHost* host_{nullptr};
