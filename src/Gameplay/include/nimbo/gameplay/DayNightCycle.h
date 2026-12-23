@@ -269,7 +269,7 @@ private:
         DayNightKeyframe kDawn;
         kDawn.hour = 3.0F;
         kDawn.phase = DayPhase::Dawn;
-        kDawn.ambientLight = {0.10F, 0.12F, 0.18F, 1.0F};
+        kDawn.ambientLight = {0.22F, 0.24F, 0.30F, 1.0F};
         kDawn.sunColor = {0.25F, 0.35F, 0.60F, 1.0F};
         kDawn.sunDirection = {0.3F, -0.85F, 0.4F};
         kDawn.skyColor = {0.03F, 0.05F, 0.12F, 1.0F};
@@ -305,7 +305,7 @@ private:
         DayNightKeyframe kNight;
         kNight.hour = 20.0F;
         kNight.phase = DayPhase::Night;
-        kNight.ambientLight = {0.15F, 0.12F, 0.18F, 1.0F};
+        kNight.ambientLight = {0.28F, 0.25F, 0.32F, 1.0F};
         kNight.sunColor = {0.60F, 0.30F, 0.35F, 1.0F};
         kNight.sunDirection = {0.8F, -0.40F, 0.4F};
         kNight.skyColor = {0.08F, 0.06F, 0.14F, 1.0F};

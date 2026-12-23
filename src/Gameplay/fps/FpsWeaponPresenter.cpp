@@ -39,8 +39,9 @@ void FpsWeaponPresenter::init(
     if (auto* leafNode = hitscanWeaponNode_->createChildNode("WeaponPresenter_BranchLeaf")) {
         auto* leafMesh = scene.createCubeMesh("WeaponPresenter_BranchLeafMesh", "NimboBranchLeafMaterial", {0.18F, 0.65F, 0.26F, 1.0F});
         leafNode->attachObject(leafMesh);
-        leafNode->setPosition(-0.11F, 0.16F, -0.28F);
-        leafNode->setScale(0.09F, 0.04F, 0.16F);
+        leafNode->setPosition(-0.085F, 0.115F, -0.22F);
+        leafNode->setScale(0.065F, 0.022F, 0.11F);
+        leafNode->setOrientation(0.25F, 0.40F, 0.15F);
     }
     if (auto* tipNode = hitscanWeaponNode_->createChildNode("WeaponPresenter_BranchMagicTip")) {
         auto* tipMesh = scene.createSphereMesh("WeaponPresenter_BranchMagicTipMesh", "NimboBranchMagicTipMaterial", {0.25F, 0.92F, 1.00F, 1.0F}, 0.08F, 10, 12);

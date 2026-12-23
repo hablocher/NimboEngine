@@ -105,7 +105,7 @@ public:
             if (closestT < 1.0F) {
                 const float safeT = std::max(0.18F, closestT - 0.08F);
                 camX = pivot.x + (desired.x - pivot.x) * safeT;
-                camY = pivot.y + (desired.y - pivot.y) * safeT;
+                camY = std::max(playerPosition.y + 0.85F, pivot.y + (desired.y - pivot.y) * safeT);
                 camZ = pivot.z + (desired.z - pivot.z) * safeT;
             }
 
