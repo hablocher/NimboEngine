@@ -23,6 +23,14 @@ enum class NetworkChannel : std::uint8_t {
     UnreliableState = 1   ///< Snapshots frequentes de posição/orientação (interpolados no cliente).
 };
 
+/// Estado atual da conexão em sessões síncronas ou assíncronas.
+enum class ConnectionState : std::uint8_t {
+    Disconnected = 0,
+    Connecting,
+    Connected,
+    Failed
+};
+
 /// Tipos de evento recebidos ao drenar a fila de rede via `poll()`.
 enum class NetworkEventKind : std::uint8_t {
     Connected = 0,
@@ -59,6 +67,14 @@ public:
 
     /// Conecta a uma sessão existente no endereço informado.
     virtual bool connect(std::string_view address) = 0;
+
+    /// Inicia conexão assíncrona (não bloqueante); acompanhe via `connectionState()` e `poll()`.
+    virtual bool connectAsync(std::string_view address) { return connect(address); }
+
+    /// Estado detalhado atual da conexão.
+    virtual ConnectionState connectionState() const noexcept {
+        return isConnected() ? ConnectionState::Connected : ConnectionState::Disconnected;
+    }
 
     /// Encerra a sessão ativa e notifica participantes conectados.
     virtual void disconnect() = 0;

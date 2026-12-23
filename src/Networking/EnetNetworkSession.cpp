@@ -98,15 +98,19 @@ public:
 
         isHost_ = true;
         connected_ = true;
+        state_ = ConnectionState::Connected;
         localPeerId_ = kHostPeerId;
         nextPeerId_ = kHostPeerId + 1;
         core::logInfo("ENet: servidor UDP ouvindo na porta " + std::to_string(description.port) + ".");
         return true;
     }
 
-    bool connect(std::string_view address) override {
+    bool connectAsync(std::string_view address) override {
         disconnect();
-        if (!initialized_) return false;
+        if (!initialized_) {
+            state_ = ConnectionState::Failed;
+            return false;
+        }
 
         std::string hostStr;
         std::uint16_t port = 7777;
@@ -115,6 +119,7 @@ public:
         host_ = enet_host_create(nullptr, 1, 2, 0, 0);
         if (!host_) {
             core::logError("ENet: falha ao criar socket cliente UDP.");
+            state_ = ConnectionState::Failed;
             return false;
         }
 
@@ -122,6 +127,7 @@ public:
         if (enet_address_set_host(&remote, hostStr.c_str()) != 0) {
             core::logError("ENet: endereço de servidor inválido: " + hostStr);
             disconnect();
+            state_ = ConnectionState::Failed;
             return false;
         }
         remote.port = port;
@@ -130,6 +136,22 @@ public:
         if (!serverPeer_) {
             core::logError("ENet: falha ao iniciar conexão UDP com " + hostStr + ":" + std::to_string(port) + ".");
             disconnect();
+            state_ = ConnectionState::Failed;
+            return false;
+        }
+
+        isHost_ = false;
+        connected_ = false;
+        state_ = ConnectionState::Connecting;
+        localPeerId_ = kInvalidPeerId;
+        dirtyFlush_ = true;
+        return true;
+    }
+
+    ConnectionState connectionState() const noexcept override { return state_; }
+
+    bool connect(std::string_view address) override {
+        if (!connectAsync(address)) {
             return false;
         }
 
@@ -138,17 +160,22 @@ public:
         if (enet_host_service(host_, &event, 3000) > 0 && event.type == ENET_EVENT_TYPE_CONNECT) {
             isHost_ = false;
             connected_ = true;
+            state_ = ConnectionState::Connected;
             localPeerId_ = kInvalidPeerId; // Será atribuído pelo pacote Welcome do servidor.
             idToPeer_[kHostPeerId] = serverPeer_;
             peerToId_[serverPeer_] = kHostPeerId;
-            core::logInfo("ENet: conectado ao servidor " + hostStr + ":" + std::to_string(port) + ".");
+            dirtyFlush_ = false;
+            core::logInfo("ENet: conectado ao servidor em " + std::string(address) + ".");
             return true;
         }
 
-        enet_peer_reset(serverPeer_);
-        serverPeer_ = nullptr;
+        if (serverPeer_) {
+            enet_peer_reset(serverPeer_);
+            serverPeer_ = nullptr;
+        }
         disconnect();
-        core::logError("ENet: tempo esgotado ao conectar em " + hostStr + ":" + std::to_string(port) + ".");
+        state_ = ConnectionState::Failed;
+        core::logError("ENet: tempo esgotado ao conectar em " + std::string(address) + ".");
         return false;
     }
 
@@ -177,6 +204,7 @@ public:
         peerToId_.clear();
         connected_ = false;
         isHost_ = false;
+        state_ = ConnectionState::Disconnected;
         localPeerId_ = kInvalidPeerId;
     }
 
@@ -233,6 +261,12 @@ public:
                         idToPeer_[newId] = event.peer;
                         peerToId_[event.peer] = newId;
                         out.push_back(NetworkEvent{NetworkEventKind::Connected, newId, NetworkChannel::ReliableEvents, true, {}});
+                    } else if (state_ == ConnectionState::Connecting) {
+                        connected_ = true;
+                        state_ = ConnectionState::Connected;
+                        idToPeer_[kHostPeerId] = event.peer;
+                        peerToId_[event.peer] = kHostPeerId;
+                        out.push_back(NetworkEvent{NetworkEventKind::Connected, kHostPeerId, NetworkChannel::ReliableEvents, true, {}});
                     }
                     break;
                 }
@@ -261,8 +295,10 @@ public:
                         peerToId_.erase(it);
                     }
                     if (!isHost_) {
+                        const bool estavaConectando = (state_ == ConnectionState::Connecting);
                         serverPeer_ = nullptr;
                         connected_ = false;
+                        state_ = estavaConectando ? ConnectionState::Failed : ConnectionState::Disconnected;
                         localPeerId_ = kInvalidPeerId;
                     }
                     out.push_back(NetworkEvent{NetworkEventKind::Disconnected, goneId, NetworkChannel::ReliableEvents, true, {}});
@@ -280,6 +316,7 @@ private:
     bool isHost_{false};
     bool connected_{false};
     bool dirtyFlush_{false};
+    ConnectionState state_{ConnectionState::Disconnected};
     PeerId localPeerId_{kInvalidPeerId};
     PeerId nextPeerId_{kHostPeerId + 1};
     ENetHost* host_{nullptr};

@@ -285,9 +285,28 @@ void testarEnetUdpLocal() {
     auto sessaoFalha = createEnetNetworkSession();
     verificar(!sessaoFalha->connect("endereco.invalido.nimbo.local"),
               "Conexão ENet para host inválido deve falhar");
+    verificar(sessaoFalha->connectionState() == ConnectionState::Failed,
+              "Estado deve ser Failed após endereço inválido");
     verificar(!sessaoFalha->send(1, NetworkChannel::ReliableEvents, payload, true),
               "Envio ENet desconectado deve falhar");
     sessaoFalha->broadcast(NetworkChannel::ReliableEvents, payload, true);
+
+    // Conexão assíncrona não bloqueante (connectAsync + poll)
+    auto clienteAsync = createEnetNetworkSession();
+    verificar(clienteAsync->connectAsync("127.0.0.1:17779"), "connectAsync deve iniciar sem bloquear");
+    verificar(clienteAsync->connectionState() == ConnectionState::Connecting,
+              "Estado inicial de connectAsync deve ser Connecting");
+    bool conectouAsync = false;
+    for (int i = 0; i < 60 && !conectouAsync; ++i) {
+        (void)host->poll();
+        for (const auto& ev : clienteAsync->poll()) {
+            if (ev.kind == NetworkEventKind::Connected) conectouAsync = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    verificar(conectouAsync && clienteAsync->connectionState() == ConnectionState::Connected,
+              "connectAsync deve concluir handshake via poll()");
+    clienteAsync->disconnect();
 
     cliente->disconnect();
     host->disconnect();
