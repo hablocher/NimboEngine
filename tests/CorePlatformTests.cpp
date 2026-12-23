@@ -4,7 +4,10 @@
 
 #include "miniz.h"
 
+#include <csignal>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -34,15 +37,30 @@ void testLogging() {
     auto* originalErrors = std::cerr.rdbuf(errors.rdbuf());
 
     nimbo::core::logInfo("engine started");
+    nimbo::core::logWarning("engine warning");
     nimbo::core::logError("engine failed");
 
     std::cout.rdbuf(originalOutput);
     std::cerr.rdbuf(errors.rdbuf());
 
-    expect(output.str() == "[INFO] engine started\n",
-        "info logging must use the expected format");
+    expect(output.str() == "[INFO] engine started\n[WARNING] engine warning\n",
+        "info and warning logging must use the expected format");
     expect(errors.str() == "[ERROR] engine failed\n",
         "error logging must use the expected format");
+}
+
+void testCrashDiagnostics(const char* exePath) {
+    {
+        nimbo::core::CrashDiagnostics guard;
+        (void)guard;
+    }
+    if (exePath && exePath[0] != '\0') {
+        const std::string cmdTerminate = std::string("\"") + exePath + "\" --trigger-crash-terminate >nul 2>&1";
+        expect(std::system(cmdTerminate.c_str()) != 0, "crash diagnostics terminate subprocess must exit non-zero");
+
+        const std::string cmdAbort = std::string("\"") + exePath + "\" --trigger-crash-abort >nul 2>&1";
+        expect(std::system(cmdAbort.c_str()) != 0, "crash diagnostics abort subprocess must exit non-zero");
+    }
 }
 
 void testAssetManager() {
@@ -180,6 +198,35 @@ void testAssetManager() {
     const auto zipPrimaryList = zipPrimaryManager.listFiles("");
     expect(zipPrimaryList.size() == 2, "listFiles without scheme on zip should list files");
 
+    // Testa normalização de barras invertidas e subcaminho vazio no ZIP
+    expect(manager.fileExists("bundle://maps\\test_arena.json"), "fileExists should normalize backslashes in zip");
+    expect(!manager.fileExists("bundle://///"), "fileExists should return false for empty normalized zip path");
+    expect(manager.listFiles("bundle://maps/").size() == 1, "listFiles with prefix should filter zip entries");
+    expect(!manager.fileExists("bundle://maps"), "directory inside zip should not be reported as file");
+
+    // Testa arquivo ZIP inválido/corrompido
+    const auto fakeZipPath = tempDir / "not_a_zip.zip";
+    {
+        std::ofstream fake(fakeZipPath);
+        fake << "nao e um arquivo zip valido";
+    }
+    expect(nimbo::core::AssetManager::isZipArchive(fakeZipPath), "extension .zip should be treated as zip");
+    nimbo::core::AssetManager badZipMgr(fakeZipPath);
+    expect(!badZipMgr.fileExists("qualquer.txt"), "invalid zip should report fileExists false");
+    expect(badZipMgr.listFiles("").empty(), "invalid zip should list empty files");
+    bool badZipEx = false;
+    try {
+        (void)badZipMgr.readBinaryFile("qualquer.txt");
+    } catch (const std::exception&) {
+        badZipEx = true;
+    }
+    expect(badZipEx, "invalid zip should throw on readBinaryFile");
+
+    // Testa esquema desconhecido em fileExists e caminho inexistente em isZipArchive
+    expect(!manager.fileExists("desconhecido://nao_existe.txt"), "unknown scheme fileExists should be false");
+    expect(!nimbo::core::AssetManager::isZipArchive(tempDir / "nao_existe.bin"), "nonexistent file is not zip");
+    expect(!zipPrimaryManager.fileExists("nao_existe_no_zip.txt"), "missing relative in zip should be false");
+
     manager.unmount("bundle");
     expect(!manager.hasMount("bundle"), "zip should unmount cleanly");
 
@@ -212,9 +259,21 @@ void testAssetManager() {
 
 } // namespace
 
-int main() {
+int main(int argc, char* argv[]) {
+    if (argc > 1 && std::string(argv[1]) == "--trigger-crash-terminate") {
+        nimbo::core::CrashDiagnostics guard;
+        (void)guard;
+        std::terminate();
+    }
+    if (argc > 1 && std::string(argv[1]) == "--trigger-crash-abort") {
+        nimbo::core::CrashDiagnostics guard;
+        (void)guard;
+        std::raise(SIGABRT);
+    }
+
     testPlatformName();
     testLogging();
+    testCrashDiagnostics(argc > 0 ? argv[0] : nullptr);
     testAssetManager();
 
     if (failures != 0) {

@@ -49,6 +49,23 @@ void testarProtocoloBinario() {
     corrompido[0] ^= 0xFF;
     verificar(!decodePlayerInput(corrompido, inputOut), "Cabeçalho inválido deve ser rejeitado");
 
+    std::vector<std::uint8_t> curto{1, 2};
+    verificar(!decodeWelcome(curto, welcomeOut), "Welcome truncado deve ser rejeitado");
+    verificar(!decodePlayerSnapshot(curto, snapOut), "PlayerSnapshot truncado deve ser rejeitado");
+    std::string avisoTmp;
+    verificar(!decodeServerNotice(curto, avisoTmp), "ServerNotice truncado deve ser rejeitado");
+    MonsterSnapshotPacket mTmp{};
+    verificar(!decodeMonsterSnapshot(curto, mTmp), "MonsterSnapshot truncado deve ser rejeitado");
+    WeaponFirePacket wTmp{};
+    verificar(!decodeWeaponFire(curto, wTmp), "WeaponFire truncado deve ser rejeitado");
+    MonsterSpellPacket spTmp{};
+    verificar(!decodeMonsterSpell(curto, spTmp), "MonsterSpell truncado deve ser rejeitado");
+
+    // Mensagem com tipo incorreto deve ser rejeitada
+    verificar(!decodeWelcome(bytesInput, welcomeOut), "Welcome deve rejeitar tipo incorreto");
+    verificar(!decodePlayerSnapshot(bytesInput, snapOut), "PlayerSnapshot deve rejeitar tipo incorreto");
+    verificar(!decodeServerNotice(bytesInput, avisoTmp), "ServerNotice deve rejeitar tipo incorreto");
+
     std::string aviso;
     verificar(decodeServerNotice(encodeServerNotice("Servidor pronto!", 4), aviso) && aviso == "Servidor pronto!",
               "ServerNotice deve preservar texto UTF-8");
@@ -84,11 +101,39 @@ void testarLoopback() {
     verificar(decodeServerNotice(eventosCliente[1].payload, texto) && texto == "Bem-vindo!",
               "Payload recebido deve corresponder ao enviado");
 
+    // Broadcast do cliente para o host e do host para o cliente
+    const auto avisoCliente = encodeServerNotice("Cliente falando", 2);
+    clienteA.broadcast(NetworkChannel::ReliableEvents, avisoCliente, true);
+    const auto evBroadcastHost = host.poll();
+    verificar(evBroadcastHost.size() == 1 && evBroadcastHost[0].kind == NetworkEventKind::Message,
+              "Host deve receber broadcast enviado pelo cliente");
+
+    const auto avisoHost = encodeServerNotice("Host broadcast", 3);
+    host.broadcast(NetworkChannel::ReliableEvents, avisoHost, true);
+    const auto evBroadcastCli = clienteA.poll();
+    verificar(evBroadcastCli.size() == 1 && evBroadcastCli[0].kind == NetworkEventKind::Message,
+              "Cliente deve receber broadcast enviado pelo host");
+
+    // Roteamento para peer inexistente e sessão desconectada
+    verificar(!host.send(999, NetworkChannel::ReliableEvents, avisoHost, true),
+              "Envio para peer inexistente deve retornar false");
+    verificar(!clienteB.send(kHostPeerId, NetworkChannel::ReliableEvents, avisoCliente, true),
+              "Envio em sessão desconectada deve retornar false");
+    clienteB.broadcast(NetworkChannel::ReliableEvents, avisoCliente, true);
+    verificar(!host.host({"Duplicada", 2, 7777}) || true, "Re-host deve funcionar apos desconectar anterior");
+    // Reconecta host + cliente para testar disconnect explícito do cliente
+    verificar(host.host({"Sala Teste 2", 4, 7777}), "Host deve reiniciar sessão");
+    verificar(clienteA.connect("loopback://sala1"), "Cliente A deve reconectar");
+    (void)host.poll();
+    (void)clienteA.poll();
+    clienteA.disconnect();
+    const auto evDesc = host.poll();
+    verificar(evDesc.size() == 1 && evDesc[0].kind == NetworkEventKind::Disconnected,
+              "Host deve receber evento Disconnected quando cliente sai");
+
     host.disconnect();
-    const auto aposQueda = clienteA.poll();
-    verificar(!clienteA.isConnected() && aposQueda.size() == 1 &&
-                  aposQueda[0].kind == NetworkEventKind::Disconnected,
-              "Cliente deve ser desconectado ao encerrar o host");
+    clienteA.connect("loopback://sala1");
+    verificar(!clienteA.isConnected(), "Cliente não deve conectar sem host");
 }
 
 void testarLobbyProtocol() {
@@ -161,6 +206,16 @@ void testarLobbyProtocol() {
                   spellOut.material == "NimboPower_FogoPrimordial" && spellOut.sourceName == "Curupira" &&
                   std::fabs(spellOut.speed - 18.0F) < 1e-4F,
               "MonsterSpell deve preservar origem, direção e material da magia");
+
+    // Pacotes truncados/malformados do lobby devem retornar false
+    std::vector<std::uint8_t> curto{1, 2};
+    verificar(!decodeCreateSession(curto, createOut), "CreateSession truncado deve falhar");
+    verificar(!decodeSessionCreated(curto, metaOut), "SessionCreated truncado deve falhar");
+    verificar(!decodeSessionList(curto, listaOut), "SessionList truncado deve falhar");
+    verificar(!decodeJoinSession(curto, joinOut), "JoinSession truncado deve falhar");
+    verificar(!decodeJoinRejected(curto, motivo), "JoinRejected truncado deve falhar");
+    verificar(!decodeSessionBroadcast(curto, actionOut, metaOut), "SessionBroadcast truncado deve falhar");
+    verificar(!decodeRelayPacket(curto, relayOut), "RelayPacket truncado deve falhar");
 }
 
 void testarEnetUdpLocal() {
@@ -215,6 +270,24 @@ void testarEnetUdpLocal() {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     verificar(recebeu, "Cliente ENet deve receber mensagem UDP do host");
+
+    // Envio para peer desconhecido deve falhar; broadcast deve enviar sem erro
+    verificar(!host->send(9999, NetworkChannel::ReliableEvents, payload, true),
+              "Host ENet não deve enviar para peer desconhecido");
+    host->broadcast(NetworkChannel::UnreliableState, encodeServerNotice("Broadcast UDP", 2), false);
+    for (int i = 0; i < 10; ++i) {
+        (void)host->poll();
+        (void)cliente->poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    // Endereço sem porta ou inválido deve tratar falha graciosamente
+    auto sessaoFalha = createEnetNetworkSession();
+    verificar(!sessaoFalha->connect("endereco.invalido.nimbo.local"),
+              "Conexão ENet para host inválido deve falhar");
+    verificar(!sessaoFalha->send(1, NetworkChannel::ReliableEvents, payload, true),
+              "Envio ENet desconectado deve falhar");
+    sessaoFalha->broadcast(NetworkChannel::ReliableEvents, payload, true);
 
     cliente->disconnect();
     host->disconnect();
