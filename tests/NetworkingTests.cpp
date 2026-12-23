@@ -1,5 +1,6 @@
 #include "nimbo/networking/DestructionReplication.h"
 #include "nimbo/networking/EnetNetworkSession.h"
+#include "nimbo/networking/LanDiscovery.h"
 #include "nimbo/networking/LobbyProtocol.h"
 #include "nimbo/networking/LoopbackNetworkSession.h"
 #include "nimbo/networking/Protocol.h"
@@ -312,6 +313,59 @@ void testarEnetUdpLocal() {
     host->disconnect();
 }
 
+void testarLanDiscovery() {
+    using namespace nimbo::networking;
+
+    LanServerInfo info{};
+    info.gamePort = 7777;
+    info.playerCount = 3;
+    info.maxConnections = 32;
+    info.activeSessions = 2;
+    info.serverName = "Santuario LAN";
+
+    const auto bytes = encodeLanBeacon(info);
+    LanServerInfo out{};
+    verificar(decodeLanBeacon(bytes, out) &&
+                  out.gamePort == 7777 && out.playerCount == 3 &&
+                  out.maxConnections == 32 && out.activeSessions == 2 &&
+                  out.serverName == "Santuario LAN",
+              "Beacon LAN deve preservar todos os campos");
+
+    auto corrompido = bytes;
+    corrompido[0] ^= 0xFF;
+    verificar(!decodeLanBeacon(corrompido, out), "Beacon com magic inválido deve falhar");
+    verificar(!decodeLanBeacon({1, 2, 3}, out), "Beacon truncado deve falhar");
+
+    // Nome maior que kMaxLanServerNameLength deve ser truncado com segurança.
+    LanServerInfo nomeLongo = info;
+    nomeLongo.serverName.assign(kMaxLanServerNameLength + 20, 'X');
+    verificar(decodeLanBeacon(encodeLanBeacon(nomeLongo), out) &&
+                  out.serverName.size() == kMaxLanServerNameLength,
+              "Nome acima do limite deve ser truncado no beacon LAN");
+
+    // Teste rápido em loopback (127.0.0.1) usando porta alta dedicada.
+    constexpr std::uint16_t kTestDiscoveryPort = 17788;
+    LanDiscoveryBrowser browser;
+    LanDiscoveryAdvertiser advertiser;
+    verificar(browser.start(kTestDiscoveryPort), "Browser LAN deve abrir socket UDP");
+    verificar(advertiser.start(kTestDiscoveryPort), "Advertiser LAN deve abrir socket UDP");
+    verificar(advertiser.broadcast(info, "127.0.0.1"), "Advertiser deve enviar beacon em 127.0.0.1");
+
+    bool encontrou = false;
+    for (int i = 0; i < 20 && !encontrou; ++i) {
+        browser.poll();
+        for (const auto& s : browser.servers()) {
+            if (s.info.serverName == "Santuario LAN" && s.info.gamePort == 7777) {
+                encontrou = true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    verificar(encontrou, "Browser LAN deve descobrir o servidor anunciado em loopback");
+    advertiser.stop();
+    browser.stop();
+}
+
 } // namespace
 
 int main() {
@@ -320,6 +374,7 @@ int main() {
         testarLoopback();
         testarLobbyProtocol();
         testarEnetUdpLocal();
+        testarLanDiscovery();
         std::cout << "NimboNetworkingTests: OK\n";
         return 0;
     } catch (const std::exception& erro) {

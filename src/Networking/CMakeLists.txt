@@ -38,7 +38,9 @@ if(NIMBO_USE_ENET)
     target_link_libraries(NimboEngine PRIVATE nimbo_enet)
 endif()
 
-target_sources(NimboEngine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/EnetNetworkSession.cpp")
+target_sources(NimboEngine PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/EnetNetworkSession.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/LanDiscovery.cpp")
 
 add_library(NimboNetworking INTERFACE)
 target_link_libraries(NimboNetworking INTERFACE NimboEngine)

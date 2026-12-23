@@ -42,7 +42,8 @@ endif()
 add_library(NimboCoreNet STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Core/Logger.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Core/CrashDiagnostics.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Networking/EnetNetworkSession.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/Networking/EnetNetworkSession.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Networking/LanDiscovery.cpp")
 add_library(Nimbo::CoreNet ALIAS NimboCoreNet)
 
 set_target_properties(NimboCoreNet PROPERTIES
