@@ -4,6 +4,7 @@
 #include "nimbo/networking/LobbyProtocol.h"
 #include "nimbo/networking/LoopbackNetworkSession.h"
 #include "nimbo/networking/Protocol.h"
+#include "nimbo/networking/SnapshotInterpolator.h"
 
 #include <atomic>
 #include <chrono>
@@ -366,6 +367,35 @@ void testarLanDiscovery() {
     browser.stop();
 }
 
+void testarSnapshotInterpolator() {
+    using namespace nimbo::networking;
+
+    SnapshotInterpolator interp;
+    interp.pushTarget(1, {0.0F, 0.0F, 0.0F, 0.0F});
+    const auto initial = interp.step(1, 0.016F);
+    verificar(std::fabs(initial.x) < 1e-5F, "Primeiro snapshot deve inicializar diretamente na pose recebida");
+
+    interp.pushTarget(1, {4.0F, 0.0F, 0.0F, 1.0F});
+    const auto mid = interp.step(1, 0.05F, 10.0F);
+    verificar(mid.x > 0.1F && mid.x < 3.9F, "Interpolação deve suavizar posição intermediária");
+    verificar(mid.yaw > 0.01F && mid.yaw < 0.99F, "Interpolação deve suavizar yaw");
+
+    // Teleporte acima da distância de snap deve pular direto.
+    interp.pushTarget(1, {50.0F, 0.0F, 0.0F, 0.0F});
+    const auto snapped = interp.step(1, 0.016F);
+    verificar(std::fabs(snapped.x - 50.0F) < 1e-4F, "Salto grande deve fazer snap imediato");
+
+    // Menor arco de ângulo (wrap -PI..+PI).
+    const float wrapped = lerpAngleRadians(3.0F, -3.0F, 0.5F);
+    verificar(std::fabs(wrapped) > 3.0F, "lerpAngleRadians deve atravessar o menor arco em torno de PI");
+
+    interp.erase(1);
+    verificar(interp.size() == 0, "erase deve remover a entidade");
+    interp.pushTarget(2, {1.0F, 2.0F, 3.0F, 0.0F});
+    interp.clear();
+    verificar(interp.size() == 0, "clear deve limpar todas as entidades");
+}
+
 } // namespace
 
 int main() {
@@ -375,6 +405,7 @@ int main() {
         testarLobbyProtocol();
         testarEnetUdpLocal();
         testarLanDiscovery();
+        testarSnapshotInterpolator();
         std::cout << "NimboNetworkingTests: OK\n";
         return 0;
     } catch (const std::exception& erro) {
