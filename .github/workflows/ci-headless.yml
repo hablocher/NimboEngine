@@ -1,0 +1,28 @@
+name: CI Headless
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test-headless:
+    runs-on: windows-latest
+    steps:
+      - name: Clonar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar CMake (sem Ogre e sem Jolt)
+        run: >
+          cmake -S . -B build-headless
+          -G "Visual Studio 17 2022" -A x64
+          -DNIMBO_USE_OGRE=OFF
+          -DNIMBO_USE_JOLT=OFF
+          -DNIMBO_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build-headless --config Debug --parallel
+
+      - name: Executar testes
+        run: ctest --test-dir build-headless -C Debug --output-on-failure

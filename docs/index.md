@@ -29,6 +29,7 @@ entre as tools reutilizáveis e os componentes exclusivos da demo.
 - [Visão da arquitetura](architecture/overview.md)
 - [Como compilar](guides/building.md)
 - [Como executar os testes](guides/testing.md)
+- [Como criar um jogo externo](guides/external_game.md)
 - [Adoção do Jolt Physics](decisions/0001-adocao-do-jolt.md)
 
 ## API
